@@ -1,4 +1,5 @@
 import type { StockLine } from "@/lib/account-links"
+import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { addRecord, transaction, type Writer } from "@/lib/db"
 
 /**
@@ -48,7 +49,7 @@ export type BankTransaction = {
   stock?: StockLine[]
 }
 
-export type NewBankRow = Omit<BankTransaction, "id" | "bank" | "number" | "contra" | "journal" | "stock">
+export type NewBankRow = Omit<BankTransaction, "id" | "bank" | "number" | "journal" | "stock">
 
 const locked = (row: BankTransaction) => {
   if (row.journal) throw new Error(`${row.number} sudah dijurnal. Batalkan jurnalnya dulu di Jurnal buku bank.`)
@@ -82,6 +83,7 @@ async function ensureBank(w: Writer, id: string) {
   const bank = await w.get<Bank>(BANKS, id)
   if (!bank) throw new Error("Rekening bank tidak ditemukan.")
   if (!bank.active) throw new Error(`Bank ${bank.name} tidak aktif.`)
+  return bank
 }
 
 export function addBank(bank: Omit<Bank, "id">) {
@@ -103,11 +105,16 @@ export function saveBankRow(bank: string, row: Pick<BankTransaction, "date" | "n
 /**
  * Imported vouchers: each group shares one number, the sheet's (counter moved past it) or the next
  * BBM/BBK when "". An opening balance keeps "". Pass groups with sheet numbers first, so automatic
- * numbers continue after them.
+ * numbers continue after them. A row may carry its contra account (from the sheet's Contra Account),
+ * which must be active and not the bank's own account.
  */
 export function saveBankRows(bank: string, groups: { number: string; rows: NewBankRow[] }[]) {
   return transaction(async (w) => {
-    await ensureBank(w, bank)
+    const own = (await ensureBank(w, bank)).accountCode
+    for (const code of new Set(groups.flatMap((g) => g.rows.map((r) => r.contra ?? "")).filter(Boolean))) {
+      if (!(await w.get<Account>(ACCOUNTS, code))?.active) throw new Error(`Akun lawan ${code} tidak ada atau tidak aktif di Daftar akun.`)
+      if (code === own) throw new Error(`Akun lawan ${code} adalah akun bank ini sendiri.`)
+    }
     let saved = 0
     for (const g of groups) {
       const net = round2(g.rows.reduce((s, r) => s + r.amount, 0))

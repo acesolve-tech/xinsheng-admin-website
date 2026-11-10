@@ -11,6 +11,8 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
+import { useCollection } from "@/hooks/use-collection"
+import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { round2, saveBankRows, type Bank, type BankTransaction, type NewBankRow } from "@/lib/bank-book"
 import {
   TEMPLATE_COLUMNS,
@@ -42,6 +44,9 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
   const [withOpening, setWithOpening] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  // Contra Account numbers in the sheet are checked against Daftar akun.
+  const accounts = useCollection<Account>(ACCOUNTS)
+  const accountName = new Map(accounts.data.map((a) => [a.code, a.nameId]))
 
   async function load(f: File | undefined) {
     setSheets(null)
@@ -66,7 +71,7 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
     setError(null)
     const found = all?.find((s) => s.name === name)
     if (!found) return
-    const result = buildBook(found.cells, book)
+    const result = buildBook(found.cells, book, accounts.data, bank.accountCode ?? "")
     if (!result) return setError(`Sheet "${name}" bukan format buku bank (perlu header Date, Debet dan Credit).`)
     if (!result.vouchers.length && !result.opening) return setError(`Tidak ada baris mutasi di sheet "${name}".`)
     setParsed(result)
@@ -95,6 +100,7 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
       amount: r.amount,
       opening: false,
       origin: origin(r.row),
+      ...(r.contra && { contra: r.contra }),
     })
     const groups = [
       ...(withOpening && opening
@@ -139,7 +145,7 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
         <DialogDescription>
           Format BANK BOOK seperti file asli: satu sheet = satu rekening. Kalau file punya banyak sheet, pilih sheet-nya dulu. Baris Beginning Balance
           menjadi saldo awal (opsional), baris Sub Total dilewati, dan baris berurutan dengan Voucher/GL No. yang sama menjadi satu voucher dengan
-          nomor itu.
+          nomor itu. Kolom Contra Account (bila ada) langsung menjadi akun lawan, jadi voucher siap dijurnal di Jurnal buku bank.
         </DialogDescription>
       </DialogHeader>
 
@@ -150,9 +156,9 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
           <DownloadIcon />
           Unduh template
         </Button>
-        <Button type="button" onClick={() => input.current?.click()} disabled={saving}>
+        <Button type="button" onClick={() => input.current?.click()} disabled={saving || accounts.loading}>
           <UploadIcon />
-          Unggah file
+          {accounts.loading ? "Memuat akun…" : "Unggah file"}
         </Button>
         {file && <span className="truncate text-sm text-muted-foreground">{file}</span>}
         <input
@@ -244,6 +250,19 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
                     {r.remarks && <span className="text-muted-foreground"> ({r.remarks})</span>}
                   </span>
                 ),
+              },
+              {
+                header: "Akun lawan",
+                cell: (r) =>
+                  r.contra ? (
+                    <span className="whitespace-normal">
+                      <span className="tabular-nums">{r.contra}</span>
+                      <span className="text-muted-foreground"> {accountName.get(r.contra)}</span>
+                    </span>
+                  ) : (
+                    "—"
+                  ),
+                className: "hidden md:table-cell",
               },
               { header: "Debet", cell: (r) => (r.amount > 0 ? formatNumber(r.amount) : ""), className: "text-right tabular-nums text-success" },
               { header: "Credit", cell: (r) => (r.amount < 0 ? formatNumber(-r.amount) : ""), className: "text-right tabular-nums" },

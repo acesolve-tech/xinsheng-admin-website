@@ -52,7 +52,8 @@ function BankBook() {
   const router = useRouter()
   const banks = useCollection<Bank>(BANKS, { orderBy: "name" })
   const active = banks.data.filter((b) => b.active)
-  const bankId = useSearchParams().get("bank") ?? active[0]?.id ?? ""
+  // No bank is preselected: the user picks one, so rows never land in the wrong account.
+  const bankId = useSearchParams().get("bank") ?? ""
   const bank = banks.data.find((b) => b.id === bankId)
   const rows = useCollection<BankTransaction>(BANK_TRANSACTIONS, { where: [["bank", "==", bankId]], skip: !bankId })
   const [month, setMonth] = useState(() => today().slice(0, 7))
@@ -115,7 +116,7 @@ function BankBook() {
             id="bank"
             value={bankId}
             onChange={(b) => router.replace(`/bank?bank=${b}`)}
-            placeholder={banks.loading ? "Memuat…" : "Belum ada rekening"}
+            placeholder={banks.loading ? "Memuat…" : active.length ? "Pilih rekening bank" : "Belum ada rekening"}
             options={banks.data.filter((b) => b.active || b.id === bankId).map((b) => ({ value: b.id, label: bankLabel(b) }))}
           />
         </div>
@@ -136,7 +137,7 @@ function BankBook() {
       <DataTable
         columns={columns}
         data={bankId ? [totalRow("Saldo awal", opening), ...shown, totalRow("Saldo akhir", closing)] : []}
-        loading={rows.loading}
+        loading={!!bankId && rows.loading}
         error={rows.error}
         empty="Pilih rekening bank."
         rowClassName={(r) => (r.total ? "bg-brand-soft/60 font-medium text-brand" : undefined)}
@@ -160,13 +161,14 @@ function QuickEntry({ bank }: { bank: string }) {
   const [date, setDate] = useState(today)
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
-  const [direction, setDirection] = useState("out")
+  const [direction, setDirection] = useState("")
   const [amount, setAmount] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!direction) return setError("Pilih Masuk atau Keluar.")
     if (!amount || amount <= 0) return setError("Jumlah harus lebih dari 0.")
     setError(null)
     setSaving(true)
@@ -176,6 +178,7 @@ function QuickEntry({ bank }: { bank: string }) {
       setName("")
       setDescription("")
       setAmount(null)
+      setDirection("")
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -188,7 +191,7 @@ function QuickEntry({ bank }: { bank: string }) {
       <Input className="sm:col-span-3" placeholder="Nama" value={name} onChange={(e) => setName(e.target.value)} aria-label="Nama" />
       <Input className="sm:col-span-4" placeholder="Keterangan" value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Keterangan" required />
       <div className="sm:col-span-3">
-        <SimpleSelect id="direction" value={direction} onChange={setDirection} options={DIRECTIONS} />
+        <SimpleSelect id="direction" value={direction} onChange={setDirection} options={DIRECTIONS} placeholder="Masuk / keluar" required />
       </div>
       <NumberInput className="sm:col-span-3" placeholder="Jumlah (Rp)" value={amount} onChange={setAmount} aria-label="Jumlah" required />
       <Button type="submit" className="sm:col-span-2" disabled={saving}>

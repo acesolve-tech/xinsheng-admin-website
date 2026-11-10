@@ -1,4 +1,5 @@
 import readXlsxFile from "read-excel-file/browser"
+import { withBusy } from "@/lib/busy"
 import writeXlsxFile from "write-excel-file/browser"
 
 import { ACCOUNTS, ACCOUNT_TYPES, guessType, type Account, type AccountType, type NormalBalance } from "@/lib/accounts"
@@ -53,7 +54,7 @@ export type ParsedCoa = { rows: CoaRow[]; skipped: { row: number; reason: string
 const text = (c: Cell | undefined) => (c == null ? "" : String(c).replace(/\s+/g, " ").trim())
 
 export async function readCoa(file: File): Promise<CoaSheet[]> {
-  return (await readXlsxFile(file)).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 /** Number of rows with a 6-digit account number in column A. */

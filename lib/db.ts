@@ -7,6 +7,7 @@ import {
   type Timestamp,
 } from "firebase/firestore"
 
+import { withBusy } from "@/lib/busy"
 import { auth, db } from "@/lib/firebase"
 
 /**
@@ -59,12 +60,13 @@ export type Writer = {
 /**
  * Runs `fn` as one all-or-nothing transaction; every write is logged with its before/after
  * values. `silent` skips the per-write log (bulk imports write one summary entry instead).
+ * The busy overlay (`lib/busy.ts`) covers the screen while it runs.
  */
 export async function transaction<R>(fn: (w: Writer) => Promise<R>, txOptions: WriteOptions = {}): Promise<R> {
   const user = auth.currentUser
   if (!user) throw new Error("Belum masuk")
 
-  return runTransaction(db, async (tx) => {
+  return withBusy("Menyimpan…", () => runTransaction(db, async (tx) => {
     // Firestore needs every read before any write, so writes are queued and applied at the end.
     const cache = new Map<string, DocumentData | undefined>()
     const queue: (() => void)[] = []
@@ -114,7 +116,7 @@ export async function transaction<R>(fn: (w: Writer) => Promise<R>, txOptions: W
     const result = await fn(w)
     queue.forEach((apply) => apply())
     return result
-  })
+  }))
 }
 
 /** Creates a document; fails if `id` is taken. Pass `id` to choose it, e.g. a user's UID or a code. */

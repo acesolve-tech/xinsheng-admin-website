@@ -167,12 +167,11 @@ function AccountForm({ account, taken, lines, onDone }: { account: Account | nul
     ...(form.reportLine && !lines.some((l) => l.code === form.reportLine) ? [{ value: form.reportLine, label: `${form.reportLine} · tidak ada di Baris laporan` }] : []),
   ]
 
-  // A new number suggests its type (and so its normal balance) until one is chosen.
+  // The user picks the type; the number's first digit is only shown as a hint.
   function setCode(code: string) {
-    const digits = code.replace(/\D/g, "").slice(0, 6)
-    const guess = !form.type && digits.length === 6 ? guessType(digits) : null
-    set({ code: digits, ...(guess && { type: guess, normalBalance: ACCOUNT_TYPES[guess].balance }) })
+    set({ code: code.replace(/\D/g, "").slice(0, 6) })
   }
+  const guess = !form.type && form.code.length === 6 ? guessType(form.code) : null
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -237,6 +236,7 @@ function AccountForm({ account, taken, lines, onDone }: { account: Account | nul
             options={typeOptions}
             required
           />
+          {guess && <FieldDescription>Saran dari nomor: {ACCOUNT_TYPES[guess].label}</FieldDescription>}
         </Field>
         <Field>
           <FieldLabel htmlFor="balance">Saldo normal</FieldLabel>

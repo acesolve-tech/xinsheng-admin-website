@@ -9,6 +9,7 @@ import { formatNumber } from "@/lib/utils"
  * An account in Daftar akun may have `link` = one of LINKS. Each link says
  *  - which account types may use it,
  *  - what a bank row needs before it can be journaled with that account as its contra (`problem`),
+ *  - whether a row carries linked data at all (`used`; linked data is optional, a row without it is journaled plainly),
  *  - what journaling does to the linked data (`apply`) and what cancelling the journal does (`undo`),
  *    both inside the journal's transaction, so the journal and the linked data never disagree.
  * Adding a link = a new entry here, its row data on BankTransaction, and its input in Jurnal buku bank.
@@ -33,6 +34,7 @@ type LinkRule = {
   /** What it does, shown in Daftar akun when choosing the link. */
   rules: string[]
   problem: (row: BankTransaction) => string | null
+  used: (row: BankTransaction) => boolean
   apply: (w: Writer, row: BankTransaction, journal: JournalRef) => Promise<void>
   undo: (w: Writer, row: BankTransaction, journal: JournalRef) => Promise<void>
 }
@@ -42,18 +44,20 @@ export const LINKS: Record<AccountLink, LinkRule> = {
     label: "Inventory (stok bahan baku)",
     types: ["asset"],
     rules: [
-      "Saat menjurnal baris buku bank dengan akun ini sebagai akun lawan, wajib memilih bahan baku dan jumlahnya (boleh lebih dari satu bahan baku).",
+      "Saat menjurnal baris buku bank dengan akun ini sebagai akun lawan, bahan baku dan jumlahnya boleh diisi (tidak wajib; boleh lebih dari satu bahan baku). Tanpa bahan baku, jurnal tetap dibuat tetapi stok tidak berubah.",
       "Uang keluar dari bank (akun ini di debit, mis. beli bahan) = stok masuk. Uang masuk ke bank (akun ini di kredit, mis. jual atau retur) = stok keluar.",
       "Nilai rupiah baris dibagi ke bahan bakunya (satu bahan baku = seluruh nilai); itu menjadi nilai persediaannya.",
       "Stok berubah saat voucher dijurnal, dengan tanggal baris buku bank dan nomor bukti sebagai keterangan; tercatat di Riwayat stok.",
       "Batalkan jurnal = stoknya dibalik (pergerakan kebalikan). Ditolak bila stok sudah tidak cukup untuk dibalik.",
     ],
+    // Item lines are optional; once filled, their values must add up to the row.
     problem: (row) => {
       const lines = (row.stock ?? []).filter((l) => l.qty > 0)
-      if (!lines.length) return "Bahan baku belum diisi"
+      if (!lines.length) return null
       const sum = Math.round(lines.reduce((s, l) => s + (l.value ?? 0), 0) * 100) / 100
       return sum === Math.abs(row.amount) ? null : "Nilai bahan baku belum sama dengan jumlah baris"
     },
+    used: (row) => (row.stock ?? []).some((l) => l.qty > 0),
     apply: async (w, row, journal) => {
       const dir = stockDirection(row.amount)
       for (const l of row.stock ?? [])

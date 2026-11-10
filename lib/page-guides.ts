@@ -41,8 +41,9 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
     steps: [
       "Pilih rekening dan bulan. Pertama kali, isi Akun bank ini (mis. 101201).",
       "Di setiap baris, pilih Akun lawan (mis. biaya listrik, penjualan).",
-      "Banyak baris dengan akun sama: centang barisnya, pilih akun di kotak atas, klik Isi ke … baris.",
-      "Kotak kuning 'Stok masuk' berarti bahan baku harus diisi: klik lalu pilih bahan baku, jumlah dan nilainya.",
+      "Banyak baris dengan akun sama: ketik di kotak Cari (mis. admin bank), centang Semua bulan bila perlu, klik Pilih semua, pilih akun di kotak atas, lalu klik Isi ke … baris.",
+      "Lewat Excel: klik Unduh template akun lawan (berisi baris yang tampil dan belum dijurnal), isi kolom Akun lawan dengan nomor 6 digit (daftarnya ada di sheet Daftar akun), jangan ubah kolom ID baris, lalu klik Import akun lawan dan unggah file itu.",
+      "Akun persediaan menampilkan kotak 'Isi bahan baku (opsional)': boleh diisi bila ingin stok ikut berubah saat dijurnal (pilih bahan baku, jumlah dan nilainya), boleh juga dilewati.",
       "Voucher berlabel hijau Siap: klik Jurnalkan.",
     ],
   },

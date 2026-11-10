@@ -141,7 +141,6 @@ function Inventory() {
               groups={groups}
               departments={departments.data}
               stockAccounts={stockAccounts}
-              defaultDepartment={department === NO_DEPARTMENT ? "" : department}
               onDone={() => setEditing(null)}
             />
           )}
@@ -163,7 +162,6 @@ function ItemForm({
   items,
   groups,
   departments,
-  defaultDepartment,
   stockAccounts,
   onDone,
 }: {
@@ -172,16 +170,15 @@ function ItemForm({
   groups: string[]
   departments: Department[]
   stockAccounts: Account[]
-  defaultDepartment: string
   onDone: () => void
 }) {
   const [code, setCode] = useState(() => item?.code ?? nextCode(items.map((i) => i.code)))
   const [name, setName] = useState(item?.name ?? "")
-  const [unit, setUnit] = useState(item?.unit ?? "kg")
+  const [unit, setUnit] = useState(item?.unit ?? "")
   const [group, setGroup] = useState(item?.group ?? "")
-  const [department, setDepartment] = useState(item ? (item.department ?? "") : defaultDepartment)
+  const [department, setDepartment] = useState(item?.department ?? "")
   const [active, setActive] = useState(item?.active !== false)
-  const [account, setAccount] = useState(item?.account ?? (stockAccounts.length === 1 ? stockAccounts[0].code : ""))
+  const [account, setAccount] = useState(item?.account ?? "")
   const [opening, setOpening] = useState<number | null>(null)
   const [openingValue, setOpeningValue] = useState<number | null>(null)
   const [date, setDate] = useState(today)

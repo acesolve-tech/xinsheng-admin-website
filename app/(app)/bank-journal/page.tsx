@@ -2,9 +2,10 @@
 
 import { Suspense, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
-import { BookCheckIcon, ChevronRightIcon, EyeIcon, PackageIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { BookCheckIcon, ChevronRightIcon, DownloadIcon, EyeIcon, PackageIcon, PencilIcon, PlusIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { ContraImport } from "@/components/contra-import"
 import { DataTable, type Column } from "@/components/data-table"
 import { JournalView } from "@/components/journal-view"
 import { MonthPicker } from "@/components/month-picker"
@@ -14,11 +15,13 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
 import { NumberInput } from "@/components/number-input"
 import { useCollection } from "@/hooks/use-collection"
 import { DIRECTION_LABEL, LINKS, stockDirection, stockText, type StockLine } from "@/lib/account-links"
 import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { BANKS, BANK_TRANSACTIONS, bankLabel, sortBook, type Bank, type BankTransaction } from "@/lib/bank-book"
+import { downloadContraTemplate } from "@/lib/contra-import"
 import { updateRecord } from "@/lib/db"
 import { INVENTORY_ITEMS, type InventoryItem } from "@/lib/inventory"
 import { JOURNALS, cancelJournal, journalVouchers, setContra, setRowStock, voucherProblem, vouchersOf, type Journal, type LinkOf, type Voucher } from "@/lib/journal"
@@ -48,17 +51,21 @@ function BankJournal() {
   const banks = useCollection<Bank>(BANKS, { orderBy: "name" })
   const accounts = useCollection<Account>(ACCOUNTS, { orderBy: "code" })
   const active = banks.data.filter((b) => b.active)
-  const bankId = useSearchParams().get("bank") ?? active[0]?.id ?? ""
+  // No bank is preselected: the user picks one.
+  const bankId = useSearchParams().get("bank") ?? ""
   const bank = banks.data.find((b) => b.id === bankId)
   const rows = useCollection<BankTransaction>(BANK_TRANSACTIONS, { where: [["bank", "==", bankId]], skip: !bankId })
   const journals = useCollection<Journal>(JOURNALS, { where: [["source.bank", "==", bankId]], skip: !bankId })
   const [month, setMonth] = useState(() => today().slice(0, 7))
   const [status, setStatus] = useState("todo")
+  const [search, setSearch] = useState("")
+  const [allMonths, setAllMonths] = useState(false)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [bulk, setBulk] = useState("")
   const [busy, setBusy] = useState(false)
   const [viewing, setViewing] = useState<string | null>(null)
   const [stocking, setStocking] = useState<BankTransaction | null>(null)
+  const [importing, setImporting] = useState(false)
   const items = useCollection<InventoryItem>(INVENTORY_ITEMS, { orderBy: "name" })
   const itemById = new Map(items.data.map((i) => [i.id, i]))
 
@@ -72,9 +79,18 @@ function BankJournal() {
   const bankOptions = accounts.data.filter((a) => a.active && a.type === "asset").map((a) => ({ value: a.code, label: label(a.code) }))
   const anyJournaled = rows.data.some((r) => r.journal)
 
-  const vouchers = vouchersOf(sortBook(rows.data).filter((r) => !month || r.date.startsWith(month)))
+  const vouchers = vouchersOf(sortBook(rows.data).filter((r) => allMonths || !month || r.date.startsWith(month)))
   const done = (v: Voucher) => v.rows.every((r) => r.journal)
-  const shownVouchers = vouchers.filter((v) => (status === "done" ? done(v) : !done(v)))
+  // Search: every word must appear in the row's number, name, descriptions, note, amount or contra account.
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const matches = (r: BankTransaction) => {
+    const text = [r.number, r.name, r.description, r.descriptionZh, r.note, String(Math.abs(r.amount)), formatNumber(Math.abs(r.amount)), r.contra ? label(r.contra) : ""]
+      .join(" ")
+      .toLowerCase()
+    return words.every((w) => text.includes(w))
+  }
+  // A voucher is shown whole when one of its rows matches, since it is journaled whole.
+  const shownVouchers = vouchers.filter((v) => (status === "done" ? done(v) : !done(v)) && (!words.length || v.rows.some(matches)))
   const shown: Row[] = shownVouchers.flatMap((v) => v.rows.map((r, i) => ({ ...r, voucher: v, first: i === 0 })))
   const ready = shownVouchers.filter((v) => !voucherProblem(v, bankAccount, linkOf))
   const todoCount = vouchers.filter((v) => !done(v)).length
@@ -96,7 +112,8 @@ function BankJournal() {
   const linkAccount = (code: string) => bank && run(() => updateRecord(BANKS, bank.id, { accountCode: code }), () => `${bank.name} dihubungkan ke akun ${label(code)}.`)
 
   async function applyBulk() {
-    const ids = [...picked]
+    // Only rows still on screen: a row picked before the search changed stays untouched.
+    const ids = pickedShown
     // Each row is a write plus a log entry.
     const ok = await run(async () => {
       for (let i = 0; i < ids.length; i += MAX_WRITES / 2) await setContra(ids.slice(i, i + MAX_WRITES / 2), bulk)
@@ -132,6 +149,18 @@ function BankJournal() {
       return next
     })
   const todoIds = shown.filter((r) => !r.journal).map((r) => r.id)
+  const pickedShown = todoIds.filter((id) => picked.has(id))
+
+  // The rows on screen that still need a contra account (journaled and opening rows can't take one).
+  function downloadTemplate() {
+    if (!bank) return
+    const list = shown.filter((r) => !r.journal && !r.opening)
+    const name = `akun-lawan-${bank.name.replace(/[^\w-]+/g, "-")}-${allMonths ? "semua-bulan" : month}.xlsx`
+    downloadContraTemplate(name, list, accounts.data).then(
+      () => toast.success(`Template akun lawan ${list.length} baris diunduh.`),
+      (err) => toast.error(err instanceof Error ? err.message : String(err))
+    )
+  }
 
   const columns: Column<Row>[] = [
     ...(status === "todo"
@@ -178,7 +207,7 @@ function BankJournal() {
               disabled={busy}
             />
             {r.contra && linkOf(r.contra) === "inventory" && (
-              // A real button: not filled = dashed amber call to action; filled = summary with "Ubah".
+              // A real button: not filled = optional dashed offer; filled = summary with "Ubah".
               <button
                 type="button"
                 onClick={() => setStocking(r)}
@@ -188,7 +217,7 @@ function BankJournal() {
                   "focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50",
                   r.stock?.length
                     ? "border-brand/30 bg-background text-foreground hover:border-brand hover:bg-brand-soft/50"
-                    : "border-dashed border-warning bg-warning-soft text-warning hover:bg-warning/15 active:bg-warning/25"
+                    : "border-dashed bg-background text-muted-foreground hover:border-brand hover:bg-brand-soft/50 hover:text-foreground"
                 )}
               >
                 {r.stock?.length ? <PackageIcon className="size-4 shrink-0 text-brand" /> : <PlusIcon className="size-4 shrink-0" />}
@@ -199,7 +228,7 @@ function BankJournal() {
                     </>
                   ) : (
                     <>
-                      <span className="font-semibold">Isi bahan baku</span> · {DIRECTION_LABEL[stockDirection(r.amount)].toLowerCase()}
+                      <span className="font-semibold">Isi bahan baku (opsional)</span> · {DIRECTION_LABEL[stockDirection(r.amount)].toLowerCase()}
                     </>
                   )}
                 </span>
@@ -242,14 +271,26 @@ function BankJournal() {
             id="bank"
             value={bankId}
             onChange={(b) => router.replace(`/bank-journal?bank=${b}`)}
-            placeholder={banks.loading ? "Memuat…" : "Belum ada rekening"}
+            placeholder={banks.loading ? "Memuat…" : active.length ? "Pilih rekening bank" : "Belum ada rekening"}
             options={banks.data.filter((b) => b.active || b.id === bankId).map((b) => ({ value: b.id, label: bankLabel(b) }))}
           />
         </div>
-        <MonthPicker month={month} onChange={setMonth} />
+        {!allMonths && <MonthPicker month={month} onChange={setMonth} />}
         <div className="w-full sm:w-44">
           <SimpleSelect id="status" value={status} onChange={(s) => (setStatus(s), setPicked(new Set()))} options={STATUS} />
         </div>
+        <Input
+          type="search"
+          className="w-full sm:w-64"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Cari nama, keterangan, nomor, jumlah, akun…"
+          aria-label="Cari baris"
+        />
+        <Field orientation="horizontal" className="w-auto my-auto">
+          <Checkbox id="allMonths" checked={allMonths} onCheckedChange={setAllMonths} />
+          <FieldLabel htmlFor="allMonths">Semua bulan</FieldLabel>
+        </Field>
         {bank && (
           <Field className="w-full sm:ml-auto sm:w-72">
             <FieldLabel htmlFor="bankAccount">Akun bank ini</FieldLabel>
@@ -290,8 +331,16 @@ function BankJournal() {
           <div className="w-full sm:w-72">
             <SimpleSelect id="bulk" value={bulk} onChange={setBulk} options={contraOptions} placeholder="Akun lawan untuk baris terpilih" />
           </div>
-          <Button size="sm" onClick={applyBulk} disabled={busy || !bulk || !picked.size}>
-            Isi ke {picked.size} baris
+          <Button size="sm" onClick={applyBulk} disabled={busy || !bulk || !pickedShown.length}>
+            Isi ke {pickedShown.length} baris
+          </Button>
+          <Button size="sm" variant="outline" onClick={downloadTemplate} disabled={!bank || !todoIds.length}>
+            <DownloadIcon />
+            Unduh template akun lawan
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setImporting(true)} disabled={busy || !bank || rows.loading || accounts.loading}>
+            <UploadIcon />
+            Import akun lawan
           </Button>
           <Button className="sm:ml-auto" onClick={journalAll} disabled={busy || !ready.length}>
             <BookCheckIcon />
@@ -303,7 +352,7 @@ function BankJournal() {
       <DataTable
         columns={columns}
         data={shown}
-        loading={rows.loading || accounts.loading}
+        loading={(!!bankId && rows.loading) || accounts.loading}
         error={rows.error ?? accounts.error}
         empty={!bankId ? "Pilih rekening bank." : status === "todo" ? "Semua voucher bulan ini sudah dijurnal." : "Belum ada voucher yang dijurnal bulan ini."}
         groupBy={(r) => r.number}
@@ -314,6 +363,13 @@ function BankJournal() {
         {openingRows > 0 && " Baris saldo awal tidak dijurnal di sini; saldo awal diatur terpisah nanti."}
       </p>
 
+      <Dialog open={importing} onOpenChange={setImporting}>
+        <DialogContent className="sm:max-w-5xl">
+          {importing && bank && (
+            <ContraImport bankName={bank.name} rows={rows.data} accounts={accounts.data} bankAccount={bankAccount ?? ""} onDone={() => setImporting(false)} />
+          )}
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!stocking} onOpenChange={(o) => !o && setStocking(null)}>
         <DialogContent className="sm:max-w-2xl">
           {stocking && (
@@ -375,6 +431,20 @@ function StockLines({ row, account, items, onDone }: { row: BankTransaction; acc
     setBusy(false)
   }
 
+  // Item lines are optional: the row can be journaled without them (no stock change).
+  async function clear() {
+    setError(null)
+    setBusy(true)
+    try {
+      await setRowStock(row.id, [])
+      toast.success(`Bahan baku ${row.number} dikosongkan.`)
+      onDone()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+    setBusy(false)
+  }
+
   return (
     <form onSubmit={submit} className="flex min-w-0 flex-col gap-4">
       <DialogHeader>
@@ -413,6 +483,12 @@ function StockLines({ row, account, items, onDone }: { row: BankTransaction; acc
       )}
       {error && <FieldError>{error}</FieldError>}
       <DialogFooter>
+        {!!row.stock?.length && (
+          <Button type="button" variant="ghost" className="sm:mr-auto" onClick={clear} disabled={busy}>
+            <Trash2Icon />
+            Kosongkan bahan baku
+          </Button>
+        )}
         <Button type="button" variant="outline" onClick={onDone}>
           Batal
         </Button>

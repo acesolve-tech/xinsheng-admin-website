@@ -1,13 +1,16 @@
 import readXlsxFile from "read-excel-file/browser"
+import { withBusy } from "@/lib/busy"
 import writeXlsxFile from "write-excel-file/browser"
 
+import type { Account } from "@/lib/accounts"
 import { round2, VOUCHER_NUMBER, type BankTransaction } from "@/lib/bank-book"
 
 /**
  * Buku bank import from the client's BANK BOOK workbook: one sheet per bank account (the user picks
  * which), title rows, an English header row (Date, Voucher/GL No., Name, Descriptions, Debet, Credit,
  * Balance, Remarks) with the Chinese one below it. Columns are found by their header, so a sheet with
- * another column order still reads.
+ * another column order still reads. Optional "Main Account" / "Contra Account" columns (6-digit account
+ * numbers) are read too: the contra is saved on the row, ready to journal in Jurnal buku bank.
  */
 
 type Cell = string | number | boolean | Date | null
@@ -67,6 +70,8 @@ export type BookRow = {
   description: string
   descriptionZh: string
   remarks: string
+  /** Contra Account from the sheet, when it is an active account (not the bank's own); "" = pick in Jurnal buku bank. */
+  contra: string
   /** Debet − Credit: positive = money in, negative = out (e.g. PPh withheld on a payment). */
   amount: number
   /** Why the row can't be saved as it is. */
@@ -128,14 +133,14 @@ export function amountOf(c: Cell | undefined) {
 
 /** Every sheet of the workbook; the user then picks one. */
 export async function readBook(file: File): Promise<BookSheet[]> {
-  return (await readXlsxFile(file)).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 /** True when the sheet's title rows mention `needle` (e.g. the bank's account number). */
 export const sheetMentions = (sheet: BookSheet, needle: string) =>
   !!needle && sheet.cells.slice(0, 3).some((r) => r.some((c) => text(c).replace(/\s/g, "").includes(needle.replace(/\s/g, ""))))
 
-type Layout = Record<"date" | "voucher" | "name" | "description" | "descriptionZh" | "debit" | "credit" | "balance" | "remarks", number> & {
+type Layout = Record<"date" | "voucher" | "name" | "description" | "descriptionZh" | "debit" | "credit" | "balance" | "remarks" | "main" | "contra", number> & {
   /** 0-based index of the first data row. */
   first: number
 }
@@ -168,9 +173,17 @@ function layoutOf(cells: Cell[][]): Layout | null {
       credit,
       balance: find("balance", "saldo", "结存"),
       remarks: find("remarks", "catatan"),
+      main: find("main account", "akun utama"),
+      contra: find("contra", "akun lawan"),
     }
   }
   return null
+}
+
+/** "BBK.2510.0012", "BBM.25090005", "BBK 25.10.12" → BBK.25.10.0012; anything else is returned as written. */
+export function voucherOf(written: string) {
+  const m = written.replace(/\s+/g, "").match(/^BB([MK])[.\-/]*(\d{2})[.\-/]*(\d{2})[.\-/]*(\d{1,4})([A-Z]?)$/i)
+  return m ? `BB${m[1]}.${m[2]}.${m[3]}.${m[4].padStart(4, "0")}${m[5]}`.toUpperCase() : written
 }
 
 /** True when the sheet has the BANK BOOK headers (Date, Debet, Credit). */
@@ -179,12 +192,15 @@ export const isBankBook = (sheet: BookSheet) => !!layoutOf(sheet.cells)
 /**
  * Reads one bank-book sheet into vouchers. `book` = this bank's rows already saved: a voucher whose
  * number is in it is refused, one without a usable number is flagged when a voucher with the same
- * date and amount exists. Returns null when the sheet isn't a bank book.
+ * date and amount exists. A Contra Account is kept only when it is an active account in `accounts` and not
+ * `bankAccount` (the bank's own account); otherwise the row is flagged and its contra picked later.
+ * Returns null when the sheet isn't a bank book.
  */
-export function buildBook(cells: Cell[][], book: BankTransaction[]): ParsedBook | null {
+export function buildBook(cells: Cell[][], book: BankTransaction[], accounts: Account[] = [], bankAccount = ""): ParsedBook | null {
   const at = layoutOf(cells)
   if (!at) return null
   const get = (c: Cell[], i: number) => (i >= 0 ? c[i] : null)
+  const active = new Set(accounts.filter((a) => a.active).map((a) => a.code))
 
   let opening: ParsedBook["opening"] = null
   let running: number | null = null
@@ -211,20 +227,32 @@ export function buildBook(cells: Cell[][], book: BankTransaction[]): ParsedBook 
       skipped.push({ row, reason: `Debet dan Credit kosong${description ? ` (${description})` : ""}.` })
       return
     }
+    const written = text(get(c, at.voucher)).toUpperCase()
+    const contra = text(get(c, at.contra))
+    const main = text(get(c, at.main))
     const r: BookRow = {
       row,
-      voucher: text(get(c, at.voucher)).toUpperCase(),
+      voucher: voucherOf(written),
       date,
       name: text(get(c, at.name)),
       description,
       descriptionZh: text(get(c, at.descriptionZh)),
       remarks: text(get(c, at.remarks)),
+      contra: "",
       amount: round2((debit || 0) - (credit || 0)),
       warnings: [],
     }
     if (!date) r.error = "Tanggal tidak dikenali."
     else if (Number.isNaN(debit) || Number.isNaN(credit)) r.error = "Debet/Credit bukan angka."
     else if (!description && !r.name) r.error = "Name dan Descriptions kosong."
+    if (r.voucher !== written) r.warnings.push(`Nomor "${written}" dibaca ${r.voucher}.`)
+    if (contra) {
+      if (!/^\d{6}$/.test(contra)) r.warnings.push(`Contra Account "${contra}" bukan nomor akun 6 digit; pilih akun lawan di Jurnal buku bank.`)
+      else if (!active.has(contra)) r.warnings.push(`Akun lawan ${contra} belum ada (atau tidak aktif) di Daftar akun; pilih di Jurnal buku bank.`)
+      else if (contra === bankAccount) r.warnings.push(`Akun lawan ${contra} adalah akun bank ini sendiri; pilih di Jurnal buku bank.`)
+      else r.contra = contra
+    }
+    if (main && bankAccount && main !== bankAccount) r.warnings.push(`Main Account ${main} berbeda dengan akun bank ini (${bankAccount}).`)
     if (debit && credit) r.warnings.push(`Debet dan Credit sama-sama terisi; dipakai selisihnya (${fmt(r.amount)}).`)
     // The sheet's running balance should follow; resync after a mismatch so one error is reported once.
     if (running !== null && !r.error) {

@@ -2,6 +2,7 @@ import { collection, doc, getDoc, getDocs, query, where } from "firebase/firesto
 
 import type { StockLine } from "@/lib/account-links"
 import { BANKS, BANK_TRANSACTIONS, VOUCHER_NUMBER, type Bank, type BankTransaction } from "@/lib/bank-book"
+import { withBusy } from "@/lib/busy"
 import { transaction } from "@/lib/db"
 import { DEPARTMENTS, type Department } from "@/lib/departments"
 import { db } from "@/lib/firebase"
@@ -44,7 +45,7 @@ async function allIn<T>(path: string, field: string, values: string[]) {
   return out
 }
 
-export async function findTestData(): Promise<TestData> {
+async function find(): Promise<TestData> {
   const banks = (await all<Bank>(BANKS)).filter((b) => TEST_BANK.test(b.accountNo ?? ""))
   const items = (await all<InventoryItem>(INVENTORY_ITEMS)).filter((i) => TEST_ITEM.test(i.code ?? ""))
   const departments = (await all<Department>(DEPARTMENTS)).filter((d) => TEST_DEPARTMENT.test(d.code))
@@ -76,7 +77,7 @@ const CHUNK = 200
  * Deletes the test data. Journals first: stock their bank rows moved on real (non-UJI) items is moved
  * back, since only UJI items and their movements are deleted. Returns how many documents went.
  */
-export async function clearTestData(data: TestData) {
+async function clear(data: TestData) {
   const testItems = new Set(data.items.map((i) => i.id))
   const rowById = new Map(data.rows.map((r) => [r.id, r]))
   let deleted = 0
@@ -119,3 +120,7 @@ export async function clearTestData(data: TestData) {
   }
   return deleted
 }
+
+export const findTestData = () => withBusy("Memeriksa data uji…", find)
+
+export const clearTestData = (data: TestData) => withBusy("Menghapus data uji…", () => clear(data))

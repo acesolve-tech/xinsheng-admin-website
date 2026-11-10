@@ -1,4 +1,5 @@
 import readXlsxFile from "read-excel-file/browser"
+import { withBusy } from "@/lib/busy"
 import writeXlsxFile from "write-excel-file/browser"
 
 import { amountOf } from "@/lib/bank-import"
@@ -58,7 +59,7 @@ const text = (c: Cell | undefined) => (c == null ? "" : String(c).replace(/\s+/g
 const key = (name: string) => name.trim().toLowerCase()
 
 export async function readItems(file: File): Promise<ItemSheet[]> {
-  return (await readXlsxFile(file)).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 export function buildItems(cells: Cell[][], items: InventoryItem[], departments: Department[], stockAccounts: Account[]): ItemRow[] {

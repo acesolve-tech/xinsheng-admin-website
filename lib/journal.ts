@@ -166,16 +166,17 @@ export function journalVouchers(bankId: string, vouchers: { number: string; rowI
         accounts: [...new Set(lines.map((l) => l.account))],
         total,
         source: { kind: "bank", bank: bankId, rows: rows.map((r) => r.id) },
+        // Only rows that carry linked data (e.g. item lines); the others are plain journal lines.
         links: rows.flatMap((r) => {
           const link = linkOf(r.contra!)
-          return link ? [{ row: r.id, link }] : []
+          return link && LINKS[link].used(r) ? [{ row: r.id, link }] : []
         }),
       }
       await w.set(JOURNALS, id, journal)
       for (const r of rows) {
         await w.update(BANK_TRANSACTIONS, r.id, { journal: id })
         const link = linkOf(r.contra!)
-        if (link) await LINKS[link].apply(w, r, { id, number: v.number })
+        if (link && LINKS[link].used(r)) await LINKS[link].apply(w, r, { id, number: v.number })
       }
     }
     return vouchers.length
