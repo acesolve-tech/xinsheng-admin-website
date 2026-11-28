@@ -26,9 +26,30 @@ export type InventoryItem = {
   department?: string
   /** Its inventory account (linked to inventory in Daftar akun, e.g. 105101); needed for HPP bulanan. */
   account?: string
+  /** Asli / Kotor / Bersih / Daur ulang; missing = not set. */
+  condition?: Condition | ""
+  /** Dirty items: the id of the item it becomes after washing (suggested as Cuci / recycle output). */
+  cleanTo?: string
+  /** Warn when stock is below this; null or missing = no warning. */
+  minStock?: number | null
   stock: number
   active: boolean
 }
+
+export const CONDITIONS = { original: "Asli", dirty: "Kotor (perlu dicuci)", clean: "Bersih", recycled: "Daur ulang" } as const
+export type Condition = keyof typeof CONDITIONS
+
+/**
+ * What made a movement (Gudang production flow). Missing = typed in Stok masuk / keluar (a correction or
+ * opening stock) or, with `source`, made by a journal.
+ */
+export const MOVEMENT_KINDS = { truck: "Truk masuk", wash: "Cuci", recycle: "Recycle", extruder: "Extruder" } as const
+export type MovementKind = keyof typeof MOVEMENT_KINDS
+
+/** The document a movement belongs to, e.g. { path: "truckWeighings", id, number: "TM/26K00001" }. */
+export type MovementRef = { path: string; id: string; number: string }
+
+export const movementKindLabel = (m: Pick<InventoryMovement, "kind" | "source">) => (m.kind ? MOVEMENT_KINDS[m.kind] : m.source ? "Jurnal" : "Koreksi / manual")
 
 export type InventoryMovement = {
   id: string
@@ -56,6 +77,11 @@ export type InventoryMovement = {
    * (a cancelled purchase). Without it an in or out is valued at the item's average cost (`lib/costing.ts`).
    */
   value?: number
+  kind?: MovementKind
+  ref?: MovementRef
+  /** Department code (e.g. EXTRUDER) and shift, when the movement belongs to one. */
+  department?: string
+  shift?: string
 }
 
 export type MovementSource = { kind: "journal"; journal: string; number: string }
@@ -65,7 +91,14 @@ export const UNITS = ["kg", "roll", "pcs", "meter", "liter", "sak", "karung", "d
 /** Quantities keep 3 decimals (grams on kg). */
 export const round3 = (n: number) => Math.round(n * 1000) / 1000
 
-export type ItemInput = Pick<InventoryItem, "name" | "unit" | "group"> & { code: string; department: string; account: string }
+export type ItemInput = Pick<InventoryItem, "name" | "unit" | "group"> & {
+  code: string
+  department: string
+  account: string
+  condition?: Condition | ""
+  cleanTo?: string
+  minStock?: number | null
+}
 
 /** Letters, digits and . _ - (it is also a document id), stored in capitals. */
 export const ITEM_CODE = /^[A-Z0-9][A-Z0-9._-]*$/
@@ -135,11 +168,28 @@ export function saveMovements(entries: MovementInput[], meta: { date: string; no
 const clean = (input: ItemInput) => {
   const code = cleanCode(input.code)
   if (!code) throw new Error("Kode bahan baku wajib diisi.")
-  return { code, name: input.name.trim(), unit: input.unit.trim(), group: input.group.trim(), department: input.department, account: input.account }
+  const extra = {
+    ...(input.condition !== undefined && { condition: input.condition }),
+    ...(input.cleanTo !== undefined && { cleanTo: input.condition === "dirty" ? input.cleanTo : "" }),
+    ...(input.minStock !== undefined && { minStock: input.minStock != null && input.minStock > 0 ? input.minStock : null }),
+  }
+  return { code, name: input.name.trim(), unit: input.unit.trim(), group: input.group.trim(), department: input.department, account: input.account, ...extra }
 }
 
 /** One movement of one item inside a transaction: checks the stock, writes the movement and the new stock. */
-export async function move(w: Writer, e: MovementInput, meta: { date: string; note: string; batch: string; source?: MovementSource }) {
+export type MoveMeta = {
+  date: string
+  note: string
+  batch: string
+  source?: MovementSource
+  kind?: MovementKind
+  ref?: MovementRef
+  department?: string
+  shift?: string
+}
+
+/** Returns the item as it was before the movement. */
+export async function move(w: Writer, e: MovementInput, meta: MoveMeta) {
   if (e.in < 0 || e.out < 0) throw new Error("Jumlah tidak boleh minus.")
   const item = await w.get<InventoryItem>(INVENTORY_ITEMS, e.item)
   if (!item) throw new Error("Bahan baku tidak ditemukan.")
@@ -162,7 +212,15 @@ export async function move(w: Writer, e: MovementInput, meta: { date: string; no
     savedAt: new Date().toISOString(),
     ...(meta.source && { source: meta.source }),
     ...(e.value != null && e.value > 0 && { value: Math.round(e.value * 100) / 100 }),
+    ...(meta.kind && { kind: meta.kind }),
+    ...(meta.ref && { ref: meta.ref }),
+    ...(meta.department && { department: meta.department }),
+    ...(meta.shift && { shift: meta.shift }),
   }
   await w.set(INVENTORY_MOVEMENTS, w.newId(INVENTORY_MOVEMENTS), movement)
   await w.update(INVENTORY_ITEMS, e.item, { stock })
+  return item
 }
+
+/** "BB001 · Terpal bekas" */
+export const itemLabel = (i: Pick<InventoryItem, "code" | "name">) => (i.code ? `${i.code} · ${i.name}` : i.name)

@@ -15,6 +15,7 @@ const PARTS: [keyof TestData, string][] = [
   ["counters", "Penghitung nomor BBM/BBK"],
   ["items", "Bahan baku (kode UJI-…)"],
   ["movements", "Pergerakan stok"],
+  ["production", "Truk masuk, cuci / recycle, Extruder (bahan uji)"],
   ["departments", "Departemen (kode UJI…)"],
   ["cogs", "Jurnal HPP bulan uji"],
 ]

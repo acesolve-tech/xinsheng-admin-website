@@ -64,17 +64,57 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
     steps: ["Pilih bulan.", "Pastikan tertulis hijau 'Seimbang'. Kalau merah, periksa jurnal bulan itu."],
   },
   "/inventory": {
-    purpose: "Daftar bahan baku dan jumlah stoknya sekarang.",
+    purpose: "Bahan baku dan stoknya sekarang, truk bahan baku yang datang, dan bahan kotor yang dicuci atau di-recycle.",
     steps: [
-      "Tambah bahan baku: klik Tambah bahan baku (atau Import bahan baku dari Excel).",
-      "Stok bertambah atau berkurang: klik Stok masuk / keluar, isi jumlahnya, lalu simpan.",
-      "Pembelian lewat bank menambah stok otomatis saat dijurnal di Jurnal buku bank.",
-      "Klik Riwayat untuk melihat semua pergerakan satu bahan baku.",
+      "Tab Stok: tambah bahan baku dengan Tambah bahan baku (atau Import bahan baku). Isi Kondisi, dan untuk bahan kotor pilih Setelah dicuci menjadi.",
+      "Tab Truk masuk: saat truk datang dan ditimbang isi, klik Truk datang dan isi Berat 1. Stok belum berubah.",
+      "Saat truk ditimbang kosong, klik Timbang keluar di baris truknya dan isi Berat 2. Neto langsung masuk stok.",
+      "Tab Cuci / recycle: klik Catat cuci / recycle, pilih bahan kotor dan kg-nya, lalu isi berat bersih. Bahan kotor berkurang, bahan bersih bertambah.",
+      "Salah catat? Klik Stok masuk / keluar di tab Stok dan catat kebalikannya dengan keterangan koreksi.",
+    ],
+  },
+  "/extruder": {
+    purpose: "Bahan baku yang diambil Extruder setiap shift, dibanding target harian.",
+    steps: [
+      "Klik Catat pemakaian, pilih tanggal dan shift.",
+      "Pilih bahan baku dan isi kg-nya (klik Tambah bahan baku untuk baris lain), lalu Simpan. Stok langsung berkurang.",
+      "Kotak Hari ini menunjukkan total hari ini dibanding target. Target bisa diubah lewat Ubah target.",
+    ],
+  },
+  "/loom": {
+    purpose: "Roll kain yang keluar dari mesin loom, dan stok kain loom per grade.",
+    steps: [
+      "Pertama kali: buka tab Grade & mesin, klik Tambah grade standar, lalu tambahkan nomor mesin.",
+      "Setiap roll selesai: klik Roll baru, pilih grade dan mesin, isi kg dan meter. Nomor roll diberikan otomatis.",
+      "Kalau berat per m² berwarna kuning, roll di luar standar grade; periksa lagi angkanya.",
+      "Roll salah catat dan masih di stok: klik Batalkan dan tulis alasannya.",
+    ],
+  },
+  "/laminasi": {
+    purpose: "Roll kain loom yang diambil Laminasi.",
+    steps: [
+      "Klik Ambil roll, pilih tanggal dan shift.",
+      "Ketik atau scan nomor roll lalu tekan Enter, atau centang rollnya di daftar.",
+      "Klik Simpan. Roll keluar dari stok kain loom.",
+      "Salah ambil? Klik Batalkan di baris pengambilannya; rollnya kembali ke stok.",
+    ],
+  },
+  "/packing": {
+    purpose: "Roll terpal jadi yang selesai dipacking, dan stok barang jadi per produk.",
+    steps: [
+      "Pertama kali: tambahkan produk di tab Produk (kode, tipe, ukuran, warna, berat per roll).",
+      "Setiap shift: klik Catat packing, pilih produk, isi jumlah roll. GW dan NW terisi otomatis dan boleh diganti.",
+      "Lihat stok di tab Stok barang jadi. Salah catat atau hasil hitung fisik berbeda: klik Koreksi stok.",
     ],
   },
   "/inventory-movements": {
-    purpose: "Semua stok masuk dan keluar, siapa yang mencatat dan kapan.",
-    steps: ["Pilih bulan.", "Pilih satu bahan baku untuk melihat kartu stoknya dengan saldo berjalan."],
+    purpose: "Semua stok masuk dan keluar (bahan baku, kain loom, barang jadi), siapa yang mencatat dan kapan.",
+    steps: [
+      "Pilih jenis stok di atas, lalu bulan.",
+      "Saring menurut jenis pergerakan, departemen atau shift bila perlu. Klik nomor dokumen untuk membukanya.",
+      "Bahan baku: pilih satu bahan baku untuk melihat kartu stoknya dengan saldo berjalan.",
+      "Klik Unduh Excel untuk menyimpan daftarnya.",
+    ],
   },
   "/inventory-value": {
     purpose: "Nilai rupiah setiap bahan baku (harga rata-rata) dan kecocokannya dengan pembukuan.",
@@ -86,12 +126,16 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
   },
   "/departments": {
     purpose: "Daftar departemen pabrik. Bahan baku boleh dikelompokkan ke satu departemen.",
-    steps: ["Klik Tambah departemen, isi kode dan nama.", "Lalu pilih departemen di form bahan baku."],
+    steps: [
+      "Pertama kali: klik Tambah departemen produksi (Extruder, Loom, Laminasi, Packing).",
+      "Departemen lain: klik Tambah departemen, isi kode dan nama.",
+      "Lalu pilih departemen di form bahan baku.",
+    ],
   },
   "/cogs": {
     purpose: "Menghitung Harga Pokok Penjualan (HPP) sebulan dari bahan baku yang dipakai dan biaya produksi.",
     steps: [
-      "Pilih bulan. Pastikan pemakaian bahan baku bulan itu sudah dicatat di Stok bahan baku.",
+      "Pilih bulan. Pastikan pemakaian bahan baku bulan itu sudah dicatat (di Extruder, atau Stok masuk / keluar).",
       "Isi nilai barang yang masih dalam proses dan barang jadi yang belum terjual (0 bila habis).",
       "Periksa angkanya, lalu klik Posting HPP. Lakukan sekali setiap akhir bulan.",
     ],

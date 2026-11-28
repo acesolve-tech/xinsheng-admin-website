@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { PencilIcon, PlusIcon } from "lucide-react"
+import { FactoryIcon, PencilIcon, PlusIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { DataTable, type Column } from "@/components/data-table"
@@ -13,7 +13,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogT
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useCollection } from "@/hooks/use-collection"
-import { DEPARTMENTS, saveDepartment, type Department } from "@/lib/departments"
+import { DEPARTMENTS, addProductionDepartments, saveDepartment, type Department } from "@/lib/departments"
 import { INVENTORY_ITEMS, type InventoryItem } from "@/lib/inventory"
 
 export default function DepartmentsPage() {
@@ -61,7 +61,22 @@ export default function DepartmentsPage() {
           <FieldLabel htmlFor="inactive">Tampilkan nonaktif</FieldLabel>
         </Field>
         <span className="text-sm text-muted-foreground">{shown.length} departemen</span>
-        <Button className="ml-auto" onClick={() => setEditing("new")}>
+        <Button
+          variant="outline"
+          className="ml-auto"
+          onClick={async () => {
+            try {
+              const added = await addProductionDepartments()
+              toast.success(added.length ? `Departemen ${added.join(", ")} ditambahkan.` : "Departemen produksi sudah lengkap.")
+            } catch (err) {
+              toast.error(err instanceof Error ? err.message : String(err))
+            }
+          }}
+        >
+          <FactoryIcon />
+          Tambah departemen produksi
+        </Button>
+        <Button onClick={() => setEditing("new")}>
           <PlusIcon />
           Tambah departemen
         </Button>
