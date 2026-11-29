@@ -14,16 +14,16 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useCollection, useDocument } from "@/hooks/use-collection"
-import { EXTRUDER_ISSUES, saveExtruderIssue, type ExtruderIssue } from "@/lib/extruder"
+import { EXTRUDER_ISSUES, isExtruderItem, saveExtruderIssue, type ExtruderIssue } from "@/lib/extruder"
 import { INVENTORY_ITEMS, itemLabel, round3, type InventoryItem } from "@/lib/inventory"
 import {
-  DEFAULT_PRODUCTION_SETTINGS,
   PRODUCTION_SETTINGS,
   SETTINGS,
   SHIFT_OPTIONS,
   exportRows,
   mergeLines,
   monthRange,
+  productionSettings,
   saveProductionSettings,
   type ProductionSettings,
   type Shift,
@@ -44,8 +44,8 @@ function Extruder() {
   const issues = useCollection<ExtruderIssue>(EXTRUDER_ISSUES, { where: [["date", ">=", from], ["date", "<", to]] })
   const todays = useCollection<ExtruderIssue>(EXTRUDER_ISSUES, { where: [["date", "==", today()]] })
   const items = useCollection<InventoryItem>(INVENTORY_ITEMS, { orderBy: "name" })
-  const settingsDoc = useDocument<ProductionSettings>(SETTINGS, PRODUCTION_SETTINGS)
-  const settings = settingsDoc.data ?? DEFAULT_PRODUCTION_SETTINGS
+  const settings = productionSettings(useDocument<ProductionSettings>(SETTINGS, PRODUCTION_SETTINGS).data)
+  const choosable = items.data.filter(isExtruderItem)
   const [item, setItem] = useState("")
   const [search, setSearch] = useState(useSearchParams().get("q") ?? "")
   const [adding, setAdding] = useState(false)
@@ -65,15 +65,7 @@ function Extruder() {
   const pct = settings.extruderTarget ? Math.min(100, (todayTotal / settings.extruderTarget) * 100) : 0
 
   const columns: Column<ExtruderIssue>[] = [
-    {
-      header: "No. / tanggal",
-      cell: (i) => (
-        <div>
-          <div className="font-medium whitespace-nowrap">{i.number}</div>
-          <div className="text-xs text-muted-foreground">{formatDay(i.date)}</div>
-        </div>
-      ),
-    },
+    { header: "No.", cell: (i) => <span className="font-medium whitespace-nowrap">{i.number}</span> },
     { header: "Shift", cell: (i) => i.shift },
     {
       header: "Bahan baku",
@@ -125,6 +117,12 @@ function Extruder() {
 
       <DailyChart month={month} byDay={byDay} target={settings.extruderTarget} />
 
+      {!items.loading && !choosable.length && (
+        <p className="text-sm text-warning">
+          Belum ada bahan baku untuk Extruder. Di Stok bahan baku, pilih departemen Extruder pada bahan bakunya (bahan dengan kondisi Kotor tidak bisa dipilih).
+        </p>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker month={month} onChange={setMonth} />
         <div className="w-full sm:w-64">
@@ -159,16 +157,22 @@ function Extruder() {
           <DownloadIcon />
           Unduh Excel
         </Button>
-        <Button onClick={() => setAdding(true)} disabled={!items.data.some((i) => i.active)}>
+        <Button onClick={() => setAdding(true)} disabled={!choosable.length}>
           <PlusIcon />
           Catat pemakaian
         </Button>
       </div>
 
-      <DataTable columns={columns} {...issues} data={shown} empty="Belum ada bahan baku keluar ke Extruder bulan ini." />
+      <DataTable
+        columns={columns}
+        {...issues}
+        data={shown}
+        groupBy={(i) => `${formatDay(i.date)} · ${formatNumber(byDay.get(i.date) ?? 0)} kg`}
+        empty="Belum ada bahan baku keluar ke Extruder bulan ini."
+      />
 
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="sm:max-w-2xl">{adding && <IssueForm items={items.data.filter((i) => i.active)} onDone={() => setAdding(false)} />}</DialogContent>
+        <DialogContent className="sm:max-w-2xl">{adding && <IssueForm items={choosable} onDone={() => setAdding(false)} />}</DialogContent>
       </Dialog>
       <Dialog open={editingTarget} onOpenChange={setEditingTarget}>
         <DialogContent className="sm:max-w-md">{editingTarget && <TargetForm settings={settings} onDone={() => setEditingTarget(false)} />}</DialogContent>
@@ -213,7 +217,8 @@ type Line = { item: string; qty: number | null }
 
 function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => void }) {
   const [date, setDate] = useState(today)
-  const [shift, setShift] = useState<Shift | "">("")
+  // The Excel records one entry per day (shift A&B).
+  const [shift, setShift] = useState<Shift | "">("A&B")
   const [lines, setLines] = useState<Line[]>([{ item: "", qty: null }])
   const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
@@ -243,7 +248,7 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
     <form onSubmit={submit} className="min-w-0">
       <DialogHeader>
         <DialogTitle>Catat pemakaian Extruder</DialogTitle>
-        <DialogDescription>Bahan baku yang diambil Extruder; stoknya langsung berkurang.</DialogDescription>
+        <DialogDescription>Bahan baku yang diambil Extruder; stoknya langsung berkurang. Bahan kotor tidak muncul (harus dicuci dulu).</DialogDescription>
       </DialogHeader>
       <div className="my-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
@@ -271,7 +276,7 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
                   />
                   {over && (
                     <div className="mt-1 text-xs text-destructive">
-                      Stok {item.code ?? item.name} tidak cukup. Tersedia {formatNumber(item.stock)} {item.unit}.
+                      Stok {item.code || item.name} tidak cukup. Tersedia {formatNumber(item.stock)} {item.unit}, diminta {formatNumber(l.qty)} {item.unit}.
                     </div>
                   )}
                 </div>
@@ -308,7 +313,6 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
 
 function TargetForm({ settings, onDone }: { settings: ProductionSettings; onDone: () => void }) {
   const [target, setTarget] = useState<number | null>(settings.extruderTarget)
-  const [warnDays, setWarnDays] = useState<number | null>(settings.coverWarnDays)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -317,7 +321,7 @@ function TargetForm({ settings, onDone }: { settings: ProductionSettings; onDone
     setError(null)
     setBusy(true)
     try {
-      await saveProductionSettings({ extruderTarget: target ?? 0, coverWarnDays: warnDays ?? 0 })
+      await saveProductionSettings({ extruderTarget: target ?? 0 })
       toast.success("Target Extruder disimpan.")
       onDone()
     } catch (err) {
@@ -335,11 +339,7 @@ function TargetForm({ settings, onDone }: { settings: ProductionSettings; onDone
         <Field>
           <FieldLabel htmlFor="target">Kebutuhan bahan baku per hari (kg)</FieldLabel>
           <NumberInput id="target" value={target} onChange={setTarget} required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="warnDays">Peringatan bila stok cukup kurang dari (hari)</FieldLabel>
-          <NumberInput id="warnDays" value={warnDays} onChange={setWarnDays} required />
-          <FieldDescription>Dipakai di Stok bahan baku: stok ÷ target = cukup untuk berapa hari.</FieldDescription>
+          <FieldDescription>Dari catatan klien: ± 15.000 kg bahan baku per hari.</FieldDescription>
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </div>

@@ -66,18 +66,18 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
   "/inventory": {
     purpose: "Bahan baku dan stoknya sekarang, truk bahan baku yang datang, dan bahan kotor yang dicuci atau di-recycle.",
     steps: [
-      "Tab Stok: tambah bahan baku dengan Tambah bahan baku (atau Import bahan baku). Isi Kondisi, dan untuk bahan kotor pilih Setelah dicuci menjadi.",
-      "Tab Truk masuk: saat truk datang dan ditimbang isi, klik Truk datang dan isi Berat 1. Stok belum berubah.",
-      "Saat truk ditimbang kosong, klik Timbang keluar di baris truknya dan isi Berat 2. Neto langsung masuk stok.",
-      "Tab Cuci / recycle: klik Catat cuci / recycle, pilih bahan kotor dan kg-nya, lalu isi berat bersih. Bahan kotor berkurang, bahan bersih bertambah.",
+      "Tab Stok: tambah bahan baku dengan Tambah bahan baku. Isi Departemen (Extruder / Laminasi) dan Kondisi; untuk bahan kotor pilih Setelah dicuci menjadi.",
+      "Tab Truk masuk: pertama kali tambahkan supplier lewat tombol Supplier. Setiap truk: klik Truk masuk, isi plat, sopir, supplier, bahan, berat 1 (isi) dan berat 2 (kosong). Neto langsung masuk stok.",
+      "Tab Cuci / recycle: klik Catat cuci / recycle, pilih bahan kotor dan kg-nya, lalu bahan bersih dan kg-nya. Kotor berkurang, bersih bertambah, susut dihitung otomatis.",
       "Salah catat? Klik Stok masuk / keluar di tab Stok dan catat kebalikannya dengan keterangan koreksi.",
     ],
   },
   "/extruder": {
-    purpose: "Bahan baku yang diambil Extruder setiap shift, dibanding target harian.",
+    purpose: "Bahan baku yang diambil Extruder setiap hari, dibanding target harian ± 15.000 kg.",
     steps: [
-      "Klik Catat pemakaian, pilih tanggal dan shift.",
+      "Klik Catat pemakaian. Tanggal hari ini dan shift A&B sudah terisi; ganti bila perlu.",
       "Pilih bahan baku dan isi kg-nya (klik Tambah bahan baku untuk baris lain), lalu Simpan. Stok langsung berkurang.",
+      "Bahan kotor tidak muncul: cuci dulu di Stok bahan baku → Cuci / recycle.",
       "Kotak Hari ini menunjukkan total hari ini dibanding target. Target bisa diubah lewat Ubah target.",
     ],
   },
@@ -86,25 +86,25 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
     steps: [
       "Pertama kali: buka tab Grade & mesin, klik Tambah grade standar, lalu tambahkan nomor mesin.",
       "Setiap roll selesai: klik Roll baru, pilih grade dan mesin, isi kg dan meter. Nomor roll diberikan otomatis.",
-      "Kalau berat per m² berwarna kuning, roll di luar standar grade; periksa lagi angkanya.",
+      "Kalau gramasi berwarna kuning, roll di luar standar grade (lebih dari ±3); periksa lagi angkanya.",
       "Roll salah catat dan masih di stok: klik Batalkan dan tulis alasannya.",
     ],
   },
   "/laminasi": {
-    purpose: "Roll kain loom yang diambil Laminasi.",
+    purpose: "Roll kain loom yang diambil Laminasi, dan bahan Laminasi yang dipakai.",
     steps: [
       "Klik Ambil roll, pilih tanggal dan shift.",
-      "Ketik atau scan nomor roll lalu tekan Enter, atau centang rollnya di daftar.",
-      "Klik Simpan. Roll keluar dari stok kain loom.",
-      "Salah ambil? Klik Batalkan di baris pengambilannya; rollnya kembali ke stok.",
+      "Ketik nomor roll lalu tekan Enter, atau centang rollnya di daftar.",
+      "Bila memakai bahan Laminasi (BB30001 / BB30002), pilih bahannya dan isi kg. Boleh kosong.",
+      "Klik Simpan. Roll keluar dari stok kain loom. Salah ambil? Klik Batalkan; roll dan bahan kembali ke stok.",
     ],
   },
   "/packing": {
     purpose: "Roll terpal jadi yang selesai dipacking, dan stok barang jadi per produk.",
     steps: [
-      "Pertama kali: tambahkan produk di tab Produk (kode, tipe, ukuran, warna, berat per roll).",
-      "Setiap shift: klik Catat packing, pilih produk, isi jumlah roll. GW dan NW terisi otomatis dan boleh diganti.",
-      "Lihat stok di tab Stok barang jadi. Salah catat atau hasil hitung fisik berbeda: klik Koreksi stok.",
+      "Pertama kali: tambahkan produk di tab Produk (kode, tipe, ukuran, warna, gross kg dan paper tube kg per roll).",
+      "Setiap shift: klik Catat packing, pilih produk dan isi jumlah roll. GW dan NW dihitung otomatis; isi GW packing bila ditimbang untuk melihat over %.",
+      "Lihat stok di tab Stok barang jadi. Salah catat? Klik Batalkan di baris packingnya.",
     ],
   },
   "/inventory-movements": {

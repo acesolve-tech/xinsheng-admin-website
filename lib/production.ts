@@ -5,7 +5,7 @@ import { transaction, type Writer } from "@/lib/db"
 import { auth } from "@/lib/firebase"
 
 /**
- * Shared pieces of the Gudang production flow (docs: Extruder → Loom → Laminasi → Packing):
+ * Shared pieces of the Gudang production flow (docs/GUDANG.md: Extruder → Loom → Laminasi → Packing):
  * shifts, the production departments, document numbers, the production settings and Excel export.
  * Gudang pages only move quantities; they never create, change or cancel journals.
  */
@@ -67,15 +67,17 @@ export const PRODUCTION_SETTINGS = "production"
 export type ProductionSettings = {
   /** Raw material the Extruder needs per day, kg (client: "± 15.000"). */
   extruderTarget: number
-  /** Warn on Stok bahan baku when stock covers fewer days than this. */
-  coverWarnDays: number
 }
-export const DEFAULT_PRODUCTION_SETTINGS: ProductionSettings = { extruderTarget: 15_000, coverWarnDays: 3 }
+export const DEFAULT_PRODUCTION_SETTINGS: ProductionSettings = { extruderTarget: 15_000 }
+
+/** The saved settings with defaults for missing fields. */
+export const productionSettings = (saved?: Partial<ProductionSettings> | null): ProductionSettings => ({
+  extruderTarget: saved?.extruderTarget ?? DEFAULT_PRODUCTION_SETTINGS.extruderTarget,
+})
 
 export function saveProductionSettings(settings: ProductionSettings) {
   if (!(settings.extruderTarget > 0)) throw new Error("Target harian harus lebih dari 0.")
-  if (!(settings.coverWarnDays >= 0)) throw new Error("Batas hari tidak boleh minus.")
-  return transaction((w) => w.set(SETTINGS, PRODUCTION_SETTINGS, settings))
+  return transaction((w) => w.set(SETTINGS, PRODUCTION_SETTINGS, { extruderTarget: settings.extruderTarget }))
 }
 
 export type ExportColumn<T> = { header: string; value: (row: T) => string | number | null | undefined; width?: number }

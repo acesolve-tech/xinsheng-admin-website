@@ -1,151 +1,189 @@
-# Xinsheng: Gudang (inventory) — production flow
+# Xinsheng: Gudang
 
-How stock moves through the factory and how the website records it.
-
-- Based on the client's warehouse Excel files and the production flow from the client:
-  **Extruder → Loom → Laminasi → Packing**.
-- **Quantities only** (kg, roll, meter). Gudang pages never create, change or cancel journals, and journals never
-  create stock movements.
-- UI text is Indonesian; code and field names are English, as in the rest of the project.
+Production flow from the client: **Extruder → Loom → Laminasi → Packing**.
+Gudang pages record **quantities only** (kg, roll, meter) and **never create journals**.
+Every field below comes from the client's Excel files (file · sheet · columns).
 
 ---
 
-## 1. Flow
+## Flow
 
 ```
- TRUCK ARRIVES      WASHING          EXTRUDER          LOOM              LAMINASI           PACKING
-     │                 │                │                │                  │                  │
- 1. Weigh ──────► 2. Dirty→clean ──► 3. Material out ─► 4. Cloth roll ──► 5. Roll used ─────► 6. Finished rolls
- (Stok bahan       (Stok bahan       (Extruder)        (Loom)            (Laminasi)         (Packing)
-  baku)             baku)
-     ▼                 ▼                ▼                ▼                  ▼                  ▼
- Raw material ↑    Dirty ↓ Clean ↑   Raw material ↓    Loom cloth ↑      Loom cloth ↓       Finished goods ↑
-
-                                  7. Every movement is shown in Riwayat stok
+Stok bahan baku ──► Extruder ──► Loom ──► Laminasi ──► Packing
+ (truk masuk,        bahan        roll       roll         roll terpal
+  cuci/recycle)      keluar       kain +     kain −       jadi +
+   bahan baku +      bahan −
 ```
 
-| Stock | Unit | Increases at | Decreases at |
+| Stock | Unit | Up | Down |
 |---|---|---|---|
-| **Bahan baku** (raw material, per BB item) | kg | 1 Truk masuk, 2 Cuci (clean item) | 2 Cuci (dirty item), 3 Extruder |
-| **Kain loom** (woven cloth, per roll) | roll, kg, m | 4 Loom | 5 Laminasi |
-| **Barang jadi** (finished tarpaulin, per product) | roll, GW kg, NW kg | 6 Packing | — (delivery is out of scope for now) |
+| Bahan baku | kg | Truk masuk, Cuci/recycle (bersih) | Cuci/recycle (kotor), Extruder |
+| Kain loom | roll, kg, m | Loom | Laminasi |
+| Barang jadi | roll, GW, NW | Packing | — |
 
 ---
 
-## 2. Pages (Gudang menu)
+## Pages (menu Gudang)
 
-| # | Page | Route | Flow step |
+| # | Page | Route | Status |
 |---|---|---|---|
-| 1 | Stok bahan baku (tabs Stok, Truk masuk, Cuci / recycle) | `/inventory`, `?tab=truk`, `?tab=cuci` | 1, 2 |
-| 2 | Extruder | `/extruder` | 3 |
-| 3 | Loom (tabs Roll kain loom, Grade & mesin) | `/loom` | 4 |
-| 4 | Laminasi | `/laminasi` | 5 |
-| 5 | Packing (tabs Packing, Stok barang jadi, Produk) | `/packing` | 6 |
-| 6 | Riwayat stok (tabs Bahan baku, Kain loom, Barang jadi) | `/inventory-movements` | 7 |
-| 7 | Nilai persediaan | `/inventory-value` | — |
-| 8 | Departemen ("Tambah departemen produksi" adds Extruder, Loom, Laminasi, Packing) | `/departments` | — |
+| 1 | Stok bahan baku | `/inventory` | exists — add Truk masuk, Cuci/recycle |
+| 2 | Extruder | `/extruder` | new |
+| 3 | Loom | `/loom` | new |
+| 4 | Laminasi | `/laminasi` | new |
+| 5 | Packing | `/packing` | new |
+| 6 | Riwayat stok | `/inventory-movements` | exists — show all three stocks |
+| 7 | Nilai persediaan | `/inventory-value` | exists — no change |
+| 8 | Departemen | `/departments` | exists — add Loom, Packing |
 
 ---
 
-## 3. What each page does
+## 1. Stok bahan baku
 
-**Truk masuk.** Truck arrives: date, plate, driver, container (optional), supplier, BB item, time in, weight 1,
-moisture % (optional), notes → "Truk di lokasi", no stock change. Truck leaves: weight 2 → net = weight 1 − weight 2,
-raw material + net. Both weights can be entered at once. A truck on site can be edited or cancelled with a reason.
-Number `TM/YY` + month letter + 5 digits. Warnings: weight 2 > weight 1, net > 40.000 kg (a net ≤ 0 can't be
-stocked).
+**Source:** `Laporan_Bahan_Baku-September.xlsx`
+- KODE (rows 2–17): A code · B type · C name · D unit · E department → 12 BB items
+- SUPPLIER (rows 2–8): A code · B name → 7 suppliers
+- TIMBANGAN (rows 5–209): truck weighings
+- HASIL CUCI (rows 5–133) and RECYCLE (rows 5–95): washing / recycling output
 
-**Cuci / recycle.** Type Cuci (CC/…) or Recycle (RC/…); dirty input lines (item + kg); clean output item (suggested
-from the dirty item's "Setelah dicuci menjadi"), clean kg, wet kg (optional), shrinkage reason. Shrinkage =
-input − clean, % = shrinkage ÷ input × 100. Dirty items − kg, clean item + clean kg.
+**Truk masuk**
+- Fields: date, plate no., driver, supplier, material, weight 1 (full), weight 2 (empty), notes.
+- Net = weight 1 − weight 2 → bahan baku **+ net**.
+- No. `TM/26K00001` (as TIMBANGAN column B).
 
-**Days of cover** (Stok tab): raw stock in kg (active, not "Kotor") ÷ Extruder target = "cukup untuk X hari", amber
-below the set number of days. Items have condition, "after washing becomes" and minimum stock (amber badge below it).
+**Cuci / recycle**
+- Fields: date, dirty item + kg, clean item + kg, reason.
+- Dirty **−**, clean **+**; shrinkage = dirty kg − clean kg.
+- Item pairs: BB20003 → BB20004, BB40001 → BB40002, BB50001 → BB50002.
 
-**Extruder.** Date, shift (A / B / A&B), lines of BB item + kg (stock shown). Raw material − per line, never below
-zero. `OUT/…`. Today vs target (default 15.000 kg/day, editable with the cover warning days), daily bar chart for the
-month, list filtered by month and item, Excel export. Department EXTRUDER.
-
-**Loom.** Date, shift (optional), grade, machine, kg, metres, width (4,13 m), location ("Lamination/覆膜挺布"),
-note. g/m² = kg × 1000 ÷ (m × width), highlighted outside the grade's standard ± tolerance (default 3). Roll number
-continues `counters/ROLL` (the removed version's 420 imported rolls read again). Stock cards per grade, roll list
-filtered by status, grade, month, machine. A roll in stock can be cancelled with a reason. Grades (standard F 45,
-G1 54, G2 58, M 78) and machines on the Grade & mesin tab.
-
-**Laminasi.** Date, shift, rolls in stock picked by typing / scanning the roll number (Enter) or ticking them. Rolls
-become "Ke laminasi" with out date and `LAM/…` number. Daily summary per grade. A take can be cancelled with a reason:
-its rolls go back in stock.
-
-**Packing.** Date, shift, product, rolls, GW / NW (default rolls × product weights, editable), sticker, packing GW,
-over %, remarks → Barang jadi + rolls (and GW / NW), `PCK/…`. Stock per product filtered by type and colour. Koreksi
-(`KBJ/…`) adds or removes rolls with a reason. Products tab: code, loom base cloth, type, size, colour id / zh, gross,
-paper core, net kg, print (the removed version's `products` read again).
-
-**Riwayat stok.** Read-only, per stock type: date, item / grade / product, movement type, document no. (click to
-open), department, shift, in / out, user; filters and Excel export.
+**Item fields to add:** department (Extruder / Laminasi), condition (kotor / bersih), "after washing becomes".
 
 ---
 
-## 4. Rules
+## 2. Extruder
 
-- Gudang pages only move quantities; **no journals**.
-- Raw material changes only through `move()` / `saveMovements` (all or nothing, never below zero). Movements and
-  production documents are never edited or deleted; a mistake is fixed with an opposite movement, a Koreksi or a
-  cancel (trucks on site, rolls in stock, Laminasi takes).
-- **One source of stock-in:** raw material increases only from Truk masuk (and Cuci output). If account 105101 is
-  linked to inventory (`accounts.link = "inventory"`), a purchase journal on 105101 adds stock a second time. Remove
-  that link (or never use a linked account in purchase journals) before Truk masuk goes live.
-- Every new collection has its own rule in `firestore.rules`; every change appears in Riwayat perubahan; every page
-  has a "Cara pakai" entry in `lib/page-guides.ts`.
+**Source:** `Laporan_Bahan_Baku-September.xlsx` → OUT (rows 6–735): C date · D shift · E department · F material
+code · H name · J kg. All rows are department EXTRUDER, shift A&B.
+
+**Page**
+- Form: date, shift, lines of material + kg.
+- Today's total vs **target ± 15.000 kg** (client note; Excel average Sep 2026 ≈ 12.000–16.000 kg/day).
+- List per day; filter month, material; export Excel.
+
+**Stock:** bahan baku **−** (never below zero). Dirty items are not offered (they go through Cuci).
+
+**Master data:** bahan baku (exists), department Extruder (exists), daily target (setting).
 
 ---
 
-## 5. Implementation notes
+## 3. Loom
 
-| Data | Where |
+**Source:** `Laporan_Kain_Loom-September.xlsx` → DATA (rows 3–422, 420 rolls): A roll no. · B status · D date ·
+E grade · G machine · H kg · I metre · J gramasi · AB location. Summary per grade in LAP1 (rows 5–9).
+
+**Page**
+- Form: date, grade, machine, kg, metre. Roll no. automatic.
+- Gramasi = kg × 1000 ÷ (metre × 4,13); flag if more than ±3 from the grade standard.
+- Stock per grade (rolls, kg, metre); list of rolls; export Excel.
+
+**Stock:** kain loom **+ 1 roll**, status *Di stok*.
+
+**Master data (tab on this page):** grades F 45 / G1 54 / G2 58 / M 78 (DATA E), machine numbers (DATA G).
+
+---
+
+## 4. Laminasi
+
+**Source:** `Laporan_Kain_Loom-September.xlsx` → DATA columns B status, M out date, N out qty (empty in Excel:
+taking rolls was never recorded). KODE column E lists 2 Laminasi materials (BB30001, BB30002).
+
+**Page**
+- Form: date, shift, pick roll(s) by roll no.
+- Optional: Laminasi material (BB30001 / BB30002) + kg.
+- List per day: rolls, kg, metre.
+
+**Stock:** kain loom **− roll** (status *Ke laminasi*); material **−** if entered.
+
+**Master data:** none new (uses Loom rolls and bahan baku).
+
+---
+
+## 5. Packing
+
+**Source:** `STOCK_TERPAL-202511020_TERBARU.xlsx` → IN (rows 3–10496): C date · D product code · F type · G size ·
+I colour · J gross kg · K paper tube kg · L rolls · M GW · N NW · P sticker · S shift · T packing GW · U over %.
+Product list: `TYPE_TERPAL_DAN_BAHAN_BAKU.xlsx` → TERPAL (rows 3–130).
+
+**Page**
+- Form: date, shift, product, rolls, sticker (optional), packing GW (optional).
+- GW = rolls × gross kg; NW = rolls × (gross − paper tube); over % = (packing GW − GW) ÷ GW.
+- Stock per product (rolls, GW, NW); list; export Excel.
+
+**Stock:** barang jadi **+ rolls**.
+
+**Master data (tab on this page):** products — code, type, size, colour, gross kg, paper tube kg.
+
+---
+
+## 6. Other pages
+
+- **Riwayat stok:** read-only list of all movements (bahan baku, kain loom, barang jadi); filter by stock, item,
+  department, shift, month.
+- **Nilai persediaan:** no change.
+- **Departemen:** Extruder, Loom, Laminasi, Packing.
+
+---
+
+## Rules
+
+- Stock changes only through `saveMovements`; never below zero; movements are never edited (fix with an opposite
+  movement).
+- No journals from any Gudang page.
+- Raw material stock comes in only from Truk masuk and Cuci/recycle. If account 105101 is linked to inventory,
+  remove the link so purchase journals don't add stock twice.
+- Indonesian UI, mobile-first, every write logged in Riwayat perubahan.
+
+---
+
+## To confirm with the factory
+
+1. "± 15.000 bahan baku yang dibutuhkan" = kg per day for the Extruder?
+2. Cloth width always 4,13 m?
+3. How Laminasi identifies a roll (roll no., label)?
+4. Which products are still produced (IN has 1.853 codes, TERPAL only 123)?
+
+---
+
+## Source files
+
+| File | Sheets |
 |---|---|
-| Truk masuk | `truckWeighings/{auto id}` (`lib/truck.ts`) |
-| Cuci / recycle | `processRuns/{auto id}` (`lib/processing.ts`) |
-| Extruder | `extruderIssues/{auto id}` (`lib/extruder.ts`) |
-| Raw-material movements | `inventoryMovements` with `kind`, `ref`, `department`, `shift` |
-| Rolls, grades, machines, Laminasi | `rolls/{number}`, `clothGrades/{code}`, `looms/{code}`, `laminasiIssues/{auto id}` (`lib/rolls.ts`) |
-| Products, finished-goods movements | `products/{code}` (`fgRolls`, `fgGw`, `fgNw`), `finishedMovements/{auto id}` (`lib/finished-goods.ts`) |
-| Numbers | `counters/{TM|CC|RC|OUT|LAM|PCK|KBJ}-YYYY-MM`, `counters/ROLL` |
-| Settings | `settings/production` (Extruder target, cover warning days) |
-
-- **Costing:** Cuci / recycle outs are not production usage (HPP bulanan); the clean output carries the value its
-  dirty inputs gave up. Extruder outs are usage. Truk masuk ins have no rupiah value (quantities only), so they are
-  valued at the item's current average.
-- **Data uji:** Truk masuk / Cuci / Extruder documents of UJI items are saved with `test: true` and deleted with the
-  test data. Rolls, Laminasi and Packing have no UJI marking yet.
-- **Not built yet:** month lock (the app has none yet), Excel imports of the history (section 6), Laminasi output.
+| Laporan_Bahan_Baku-September.xlsx | KODE, SUPPLIER, TIMBANGAN, HASIL CUCI, RECYCLE, OUT |
+| Laporan_Kain_Loom-September.xlsx | DATA, LAP1 |
+| STOCK_TERPAL-202511020_TERBARU.xlsx | IN |
+| TYPE_TERPAL_DAN_BAHAN_BAKU.xlsx | TERPAL |
 
 ---
 
-## 6. Source data (Excel)
+## Implementation notes
 
-| File | Sheet | Rows | Used for |
-|---|---|---|---|
-| Laporan_Bahan_Baku-September.xlsx | SUPPLIER | 2–8 | suppliers (Truk masuk) |
-| | KODE | 2–17 | 12 BB raw materials |
-| | TIMBANGAN | 5–209 | Truk masuk (205 trucks, May–Sep 2026) |
-| | HASIL CUCI / RECYCLE | 5–133 / 5–95 | Cuci / recycle output |
-| | OUT | 6–735 | Extruder issues by date, shift (729 lines) |
-| | 2026-05 … 2026-09 | 6–21 | monthly stock per material (check only) |
-| Laporan_Kain_Loom-September.xlsx | DATA | 3–422 | Loom rolls (420): date, grade, machine, kg, m, g/m², status |
-| | LAP1 / LAP2 | 5–9 | stock per grade (check only) |
-| TYPE_TERPAL_DAN_BAHAN_BAKU.xlsx | TERPAL | 3–130 | products (123) |
-| STOCK_TERPAL-202511020_TERBARU.xlsx | IN | 3–10496 | Packing history |
-| | STOCK, SUM | — | finished-goods stock per product (check only) |
+| Piece | Code | Firestore |
+|---|---|---|
+| Truk masuk | `lib/truck.ts`, `app/(app)/inventory/trucks.tsx` | `truckWeighings` (TM/…), `suppliers/{code}` |
+| Cuci / recycle | `lib/processing.ts`, `app/(app)/inventory/processing.tsx` | `processRuns` (CC/…, RC/…) |
+| Extruder | `lib/extruder.ts`, `app/(app)/extruder` | `extruderIssues` (OUT/…), `settings/production` |
+| Loom | `lib/rolls.ts`, `app/(app)/loom` | `rolls/{no.}`, `clothGrades`, `looms`, `counters/ROLL` |
+| Laminasi | `lib/rolls.ts`, `app/(app)/laminasi` | `laminasiIssues` (LAM/…) |
+| Packing | `lib/finished-goods.ts`, `app/(app)/packing` | `products/{code}`, `finishedMovements` (PCK/…) |
 
-At go-live, count loom rolls and finished rolls physically and enter them as opening stock (Loom: Roll baru;
-Packing: Koreksi stok).
+Choices where the spec is silent:
 
----
-
-## 7. To confirm with the factory
-
-1. "± 15.000 bahan baku yang dibutuhkan": **kg per day** for the Extruder? (built as kg/day, editable)
-2. Is dirty material sent to washing recorded as an Extruder issue (as in the Excel OUT sheet) or only in Cuci?
-3. Does Laminasi record its own output, or is the first count at Packing?
-4. How are loom rolls identified when Laminasi takes them (roll number label, QR)? (typing and scanner-as-keyboard work)
+- **Fixing mistakes.** Truk masuk, Cuci / recycle and Extruder are final (opposite movement in Stok masuk /
+  keluar). A roll still in stock can be cancelled; a Laminasi take or a Packing entry can be cancelled, which
+  writes the opposite movement (rolls / material / finished rolls back) and keeps the record marked cancelled.
+- **Extruder items** are active, department Extruder, not Kotor. **Laminasi materials** are active, department
+  Laminasi, not Kotor.
+- **Condition** offers Kotor / Bersih (older values Asli / Daur ulang stay readable).
+- Material taken by Laminasi is a raw-material out with kind `laminasi` (production usage for HPP bulanan, like
+  Extruder).
+- Not built: Excel imports of the client's history, month lock (the app has none).

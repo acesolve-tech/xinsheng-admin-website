@@ -43,7 +43,7 @@ export type Condition = keyof typeof CONDITIONS
  * What made a movement (Gudang production flow). Missing = typed in Stok masuk / keluar (a correction or
  * opening stock) or, with `source`, made by a journal.
  */
-export const MOVEMENT_KINDS = { truck: "Truk masuk", wash: "Cuci", recycle: "Recycle", extruder: "Extruder" } as const
+export const MOVEMENT_KINDS = { truck: "Truk masuk", wash: "Cuci", recycle: "Recycle", extruder: "Extruder", laminasi: "Laminasi" } as const
 export type MovementKind = keyof typeof MOVEMENT_KINDS
 
 /** The document a movement belongs to, e.g. { path: "truckWeighings", id, number: "TM/26K00001" }. */

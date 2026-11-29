@@ -18,11 +18,11 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { useCollection, type CollectionState } from "@/hooks/use-collection"
-import { SHIFT_OPTIONS, exportRows, monthRange, type Shift } from "@/lib/production"
+import { exportRows, monthRange } from "@/lib/production"
 import {
   CLOTH_GRADES,
   LOOMS,
-  LOOM_DEFAULTS,
+  LOOM_WIDTH,
   ROLLS,
   ROLL_STATUS,
   addStandardGrades,
@@ -116,7 +116,7 @@ function Rolls({ grades, looms, initialSearch }: { grades: ClothGrade[]; looms: 
     { header: "Kg", cell: (r) => formatNumber(r.kg), className: "text-right tabular-nums" },
     { header: "Meter", cell: (r) => formatNumber(r.metres), className: "text-right tabular-nums" },
     {
-      header: "g/m²",
+      header: "Gramasi",
       cell: (r) => <span className={cn(offStandard(r.gsm, gradeOf.get(r.grade)) && "rounded bg-warning-soft px-1 font-semibold text-warning")}>{formatNumber(r.gsm)}</span>,
       className: "hidden text-right tabular-nums sm:table-cell",
     },
@@ -234,27 +234,23 @@ function Rolls({ grades, looms, initialSearch }: { grades: ClothGrade[]; looms: 
 
 function RollForm({ grades, looms, onDone }: { grades: ClothGrade[]; looms: Loom[]; onDone: () => void }) {
   const [date, setDate] = useState(today)
-  const [shift, setShift] = useState<Shift | "">("")
   const [grade, setGrade] = useState("")
   const [machine, setMachine] = useState("")
   const [kg, setKg] = useState<number | null>(null)
   const [metres, setMetres] = useState<number | null>(null)
-  const [width, setWidth] = useState<number | null>(LOOM_DEFAULTS.width)
-  const [location, setLocation] = useState(LOOM_DEFAULTS.location)
-  const [note, setNote] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const g = grades.find((x) => x.code === grade)
-  const gsm = gsmOf(kg, metres, width)
+  const gsm = gsmOf(kg, metres)
   const off = offStandard(gsm, g)
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (off && !confirm(`Berat per m² ${formatNumber(gsm)} jauh dari standar ${g?.name} (${formatNumber(g?.weight)} ± ${formatNumber(g?.tolerance ?? 3)}). Tetap simpan?`)) return
+    if (off && !confirm(`Gramasi ${formatNumber(gsm)} g/m² jauh dari standar ${g?.name} (${formatNumber(g?.weight)} ± ${formatNumber(g?.tolerance ?? 3)}). Tetap simpan?`)) return
     setError(null)
     setBusy(true)
     try {
-      const number = await saveRoll({ date, shift, grade, machine, kg: kg ?? 0, metres: metres ?? 0, width: width ?? 0, location, note })
+      const number = await saveRoll({ date, grade, machine, kg, metres })
       toast.success(`Roll #${number} disimpan.`)
       onDone()
     } catch (err) {
@@ -270,13 +266,9 @@ function RollForm({ grades, looms, onDone }: { grades: ClothGrade[]; looms: Loom
         <DialogDescription>Nomor roll diberikan otomatis, melanjutkan nomor terakhir.</DialogDescription>
       </DialogHeader>
       <div className="my-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field>
+        <Field className="sm:col-span-2">
           <FieldLabel htmlFor="rdate">Tanggal</FieldLabel>
           <Input id="rdate" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="rshift">Shift</FieldLabel>
-          <SimpleSelect id="rshift" value={shift} onChange={(v) => setShift(v as Shift)} options={SHIFT_OPTIONS} placeholder="Pilih shift" />
         </Field>
         <Field>
           <FieldLabel htmlFor="rg">Grade kain</FieldLabel>
@@ -294,22 +286,11 @@ function RollForm({ grades, looms, onDone }: { grades: ClothGrade[]; looms: Loom
           <FieldLabel htmlFor="rmetres">Panjang (meter)</FieldLabel>
           <NumberInput id="rmetres" value={metres} onChange={setMetres} placeholder="0" required />
         </Field>
-        <Field>
-          <FieldLabel htmlFor="rwidth">Lebar (m)</FieldLabel>
-          <NumberInput id="rwidth" value={width} onChange={setWidth} required />
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="rloc">Lokasi</FieldLabel>
-          <Input id="rloc" value={location} onChange={(e) => setLocation(e.target.value)} />
-        </Field>
-        <Field className="sm:col-span-2">
-          <FieldLabel htmlFor="rnote">Catatan</FieldLabel>
-          <Input id="rnote" value={note} onChange={(e) => setNote(e.target.value)} />
-        </Field>
         <div className={cn("sm:col-span-2 rounded-lg px-3 py-2 text-sm", off ? "bg-warning-soft text-warning" : "bg-muted/50")}>
-          Berat per m²: <strong className="tabular-nums">{gsm == null ? "—" : `${formatNumber(gsm)} g/m²`}</strong>
+          Gramasi: <strong className="tabular-nums">{gsm == null ? "—" : `${formatNumber(gsm)} g/m²`}</strong>
           {g?.weight != null && ` · standar ${formatNumber(g.weight)} ± ${formatNumber(g.tolerance ?? 3)}`}
           {off && " · di luar standar!"}
+          <div className="text-xs text-muted-foreground">kg × 1000 ÷ (meter × lebar {formatNumber(LOOM_WIDTH)} m)</div>
         </div>
         {error && <FieldError className="sm:col-span-2">{error}</FieldError>}
       </div>
@@ -406,6 +387,7 @@ function Master({ grades, looms }: { grades: CollectionState<ClothGrade>; looms:
       <Dialog open={loom !== null} onOpenChange={(o) => !o && setLoom(null)}>
         <DialogContent className="sm:max-w-md">{loom && <LoomForm loom={loom === "new" ? null : loom} onDone={() => setLoom(null)} />}</DialogContent>
       </Dialog>
+
     </div>
   )
 }

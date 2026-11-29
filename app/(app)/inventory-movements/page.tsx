@@ -14,11 +14,11 @@ import { Button } from "@/components/ui/button"
 import { useCollection } from "@/hooks/use-collection"
 import { DEPARTMENTS, departmentLabel, type Department } from "@/lib/departments"
 import { EXTRUDER_ISSUES } from "@/lib/extruder"
-import { FINISHED_KINDS, FINISHED_MOVEMENTS, PRODUCTS, productLabel, type FinishedKind, type FinishedMovement, type Product } from "@/lib/finished-goods"
+import { FINISHED_KINDS, FINISHED_MOVEMENTS, PACKING_DEPARTMENT, PRODUCTS, productLabel, type FinishedKind, type FinishedMovement, type Product } from "@/lib/finished-goods"
 import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, MOVEMENT_KINDS, movementKindLabel, round3, type InventoryItem, type InventoryMovement } from "@/lib/inventory"
 import { PROCESS_RUNS } from "@/lib/processing"
 import { SHIFT_OPTIONS, exportRows, monthRange } from "@/lib/production"
-import { CLOTH_GRADES, ROLLS, type ClothGrade, type Roll } from "@/lib/rolls"
+import { CLOTH_GRADES, LAMINASI_ISSUES, LOOM_DEPARTMENT, ROLLS, type ClothGrade, type Roll } from "@/lib/rolls"
 import { TRUCKS } from "@/lib/truck"
 import { formatDay, formatNumber, today } from "@/lib/utils"
 
@@ -37,6 +37,7 @@ const RAW_DOC_PAGE: Record<string, string> = {
   [TRUCKS]: "/inventory?tab=truk&q=",
   [PROCESS_RUNS]: "/inventory?tab=cuci&q=",
   [EXTRUDER_ISSUES]: "/extruder?q=",
+  [LAMINASI_ISSUES]: "/laminasi?q=",
 }
 
 function DocLink({ href, number }: { href?: string; number?: string }) {
@@ -238,7 +239,7 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
   )
 }
 
-/** Kain loom: a roll comes in when it comes off the loom, and goes out when Laminasi takes it. */
+/** Kain loom: a roll comes in when it comes off the loom (department Loom), and goes out when Laminasi takes it. */
 type LoomEvent = { id: string; date: string; kind: "in" | "out"; roll: Roll; number: string; at?: string; email?: string | null }
 
 function LoomHistory({ month, setMonth }: MonthProps) {
@@ -246,6 +247,8 @@ function LoomHistory({ month, setMonth }: MonthProps) {
   const made = useCollection<Roll>(ROLLS, { where: [["date", ">=", from], ["date", "<", to]] })
   const taken = useCollection<Roll>(ROLLS, { where: [["issueDate", ">=", from], ["issueDate", "<", to]] })
   const grades = useCollection<ClothGrade>(CLOTH_GRADES, { orderBy: "code" })
+  const departments = useCollection<Department>(DEPARTMENTS, { orderBy: "code" })
+  const loomDepartment = departments.data.find((d) => d.code === LOOM_DEPARTMENT)
   const [kind, setKind] = useState("")
   const [grade, setGrade] = useState("")
   const gradeName = (code: string) => grades.data.find((g) => g.code === code)?.name || code
@@ -263,6 +266,7 @@ function LoomHistory({ month, setMonth }: MonthProps) {
     { header: "Roll", cell: (e) => <span className="font-medium">#{e.roll.number}</span> },
     { header: "Grade", cell: (e) => gradeName(e.roll.grade) },
     { header: "Mesin", cell: (e) => e.roll.machine, className: "hidden sm:table-cell" },
+    { header: "Dept.", cell: (e) => (e.kind === "in" ? (loomDepartment ? departmentLabel(loomDepartment) : LOOM_DEPARTMENT) : "Laminasi"), className: "hidden lg:table-cell" },
     { header: "Masuk", cell: (e) => e.kind === "in" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums text-success whitespace-nowrap" },
     { header: "Keluar", cell: (e) => e.kind === "out" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums whitespace-nowrap" },
     { header: "Dokumen", cell: (e) => (e.kind === "in" ? <DocLink href="/loom?q=" number={String(e.roll.number)} /> : <DocLink href="/laminasi?q=" number={e.number} />) },
@@ -304,6 +308,7 @@ function LoomHistory({ month, setMonth }: MonthProps) {
               { header: "No. roll", value: (e) => e.roll.number },
               { header: "Grade", value: (e) => gradeName(e.roll.grade) },
               { header: "Mesin", value: (e) => e.roll.machine },
+              { header: "Departemen", value: (e) => (e.kind === "in" ? LOOM_DEPARTMENT : "LAMINASI") },
               { header: "Masuk kg", value: (e) => (e.kind === "in" ? e.roll.kg : null) },
               { header: "Keluar kg", value: (e) => (e.kind === "out" ? e.roll.kg : null) },
               { header: "Meter", value: (e) => e.roll.metres },
@@ -337,7 +342,7 @@ function FinishedHistory({ month, setMonth }: MonthProps) {
     { header: "Tanggal", cell: (m) => formatDay(m.date) },
     { header: "Jenis", cell: (m) => FINISHED_KINDS[m.kind as FinishedKind] ?? m.kind },
     { header: "Produk", cell: (m) => <span className="font-medium">{m.productLabel}</span> },
-    { header: "Shift", cell: (m) => m.shift, className: "hidden sm:table-cell" },
+    { header: "Dept. / shift", cell: (m) => [PACKING_DEPARTMENT, m.shift && `Shift ${m.shift}`].filter(Boolean).join(" · "), className: "hidden sm:table-cell" },
     { header: "Masuk", cell: (m) => m.rolls > 0 && `${formatNumber(m.rolls)} roll`, className: "text-right tabular-nums text-success whitespace-nowrap" },
     { header: "Keluar", cell: (m) => m.rolls < 0 && `${formatNumber(-m.rolls)} roll`, className: "text-right tabular-nums whitespace-nowrap" },
     { header: "GW / NW (kg)", cell: (m) => `${formatNumber(m.gw)} / ${formatNumber(m.nw)}`, className: "hidden text-right tabular-nums md:table-cell" },
@@ -372,6 +377,7 @@ function FinishedHistory({ month, setMonth }: MonthProps) {
               { header: "Jenis", value: (m) => FINISHED_KINDS[m.kind as FinishedKind] ?? m.kind },
               { header: "Dokumen", value: (m) => m.number, width: 16 },
               { header: "Produk", value: (m) => m.productLabel, width: 40 },
+              { header: "Departemen", value: () => PACKING_DEPARTMENT },
               { header: "Shift", value: (m) => m.shift, width: 8 },
               { header: "Roll", value: (m) => m.rolls },
               { header: "GW (kg)", value: (m) => m.gw },

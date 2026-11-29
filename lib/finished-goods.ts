@@ -2,33 +2,29 @@ import { transaction } from "@/lib/db"
 import { nextNumber, savedBy, type SavedBy, type Shift } from "@/lib/production"
 
 /**
- * Barang jadi (finished tarpaulin rolls). Products are `products/{code}` (the removed version's shape, so
- * its 123 imported products read again) with their live stock in `fgRolls` / `fgGw` / `fgNw` (new field
- * names: the removed version's `fgQty` is ignored). Every change is a `finishedMovements` doc: Packing
- * (PCK/…, rolls in) or Koreksi (KBJ/…, in or out). Stock never goes below zero; movements are never edited
- * or deleted (a mistake is fixed with a Koreksi). Delivery is out of scope for now.
+ * Barang jadi (client: STOCK_TERPAL · IN; products from TYPE_TERPAL_DAN_BAHAN_BAKU · TERPAL).
+ * Products are `products/{code}` (the removed version's shape, so its imported products read again) with
+ * their live stock in `fgRolls` / `fgGw` / `fgNw`. Every change is a `finishedMovements` doc: Packing
+ * (PCK/…, rolls in), or the opposite movement that cancels a Packing entry (rolls out, never below zero).
+ * Movements are never edited. Quantities only.
  */
 export const PRODUCTS = "products"
 export const FINISHED_MOVEMENTS = "finishedMovements"
+export const PACKING_DEPARTMENT = "PACKING"
 
 export type Product = {
   id: string
   code: string
-  /** Loom base cloth, e.g. 兰灰布 ABU. */
-  loom: string
   /** e.g. A2B */
   type: string
   /** e.g. 2x100m */
   size: string
-  /** e.g. "BLUE/ORANGE 蓝橙" */
+  /** e.g. BLUE/ORANGE */
   colour: string
-  colourZh?: string
+  /** Gross kg per roll. */
   grossKg: number | null
-  /** Paper core kg. */
+  /** Paper tube kg per roll. */
   tubeKg: number | null
-  netKg: number | null
-  print: string
-  unit?: string
   active: boolean
   fgRolls?: number
   fgGw?: number
@@ -37,7 +33,7 @@ export type Product = {
 
 export const productLabel = (p: Pick<Product, "code" | "type" | "size" | "colour">) => [p.code, [p.type, p.size, p.colour].filter(Boolean).join(" ")].filter(Boolean).join(" · ")
 
-export const FINISHED_KINDS = { packing: "Packing", correction: "Koreksi" } as const
+export const FINISHED_KINDS = { packing: "Packing", cancel: "Batal packing" } as const
 export type FinishedKind = keyof typeof FINISHED_KINDS
 
 export type FinishedMovement = SavedBy & {
@@ -57,86 +53,109 @@ export type FinishedMovement = SavedBy & {
   sticker?: string
   packingGw?: number | null
   overPct?: number | null
+  /** Packing entries: set when cancelled. Cancel movements: the Packing entry they cancel. */
+  cancelled?: boolean
+  cancels?: string
   remarks: string
 }
 
 const round3 = (n: number) => Math.round(n * 1000) / 1000
 
-export type PackingInput = {
-  date: string
-  shift: Shift | ""
-  product: string
-  rolls: number | null
-  gw: number | null
-  nw: number | null
-  sticker: string
-  packingGw: number | null
-  overPct: number | null
-  remarks: string
+/** GW = rolls × gross; NW = rolls × (gross − paper tube); over % = (packing GW − GW) ÷ GW. */
+export function packingWeights(p: Pick<Product, "grossKg" | "tubeKg"> | undefined, rolls: number | null, packingGw: number | null) {
+  if (!p || !rolls || p.grossKg == null) return null
+  const gw = round3(rolls * p.grossKg)
+  const nw = round3(rolls * (p.grossKg - (p.tubeKg ?? 0)))
+  const overPct = packingGw != null && gw > 0 ? Math.round(((packingGw - gw) / gw) * 10000) / 100 : null
+  return { gw, nw, overPct }
 }
 
-async function post(kind: FinishedKind, input: { date: string; shift?: string; product: string; rolls: number; gw: number; nw: number; remarks: string; sticker?: string; packingGw?: number | null; overPct?: number | null }) {
-  return transaction(async (w) => {
-    const p = await w.get<Product>(PRODUCTS, input.product)
-    if (!p) throw new Error("Produk tidak ditemukan.")
-    if (p.active === false) throw new Error(`Produk ${p.code} tidak aktif.`)
-    const rolls = round3((p.fgRolls ?? 0) + input.rolls)
-    const gw = round3((p.fgGw ?? 0) + input.gw)
-    const nw = round3((p.fgNw ?? 0) + input.nw)
-    if (rolls < 0) throw new Error(`Stok ${p.code} tidak cukup: ada ${p.fgRolls ?? 0} roll.`)
-    const id = w.newId(FINISHED_MOVEMENTS)
-    const number = await nextNumber(w, kind === "packing" ? "PCK" : "KBJ", input.date)
-    const movement: Omit<FinishedMovement, "id"> = {
-      number,
-      kind,
-      date: input.date,
-      ...(input.shift && { shift: input.shift }),
-      product: input.product,
-      productLabel: productLabel(p),
-      rolls: round3(input.rolls),
-      gw: round3(input.gw),
-      nw: round3(input.nw),
-      rollsAfter: rolls,
-      ...(input.sticker && { sticker: input.sticker }),
-      ...(input.packingGw != null && { packingGw: input.packingGw }),
-      ...(input.overPct != null && { overPct: input.overPct }),
-      remarks: input.remarks.trim(),
-      ...savedBy(),
-    }
-    await w.set(FINISHED_MOVEMENTS, id, movement)
-    // Weights can't go below zero either; rounding leftovers are cleared when the last roll leaves.
-    await w.update(PRODUCTS, input.product, { fgRolls: rolls, fgGw: rolls ? Math.max(gw, 0) : 0, fgNw: rolls ? Math.max(nw, 0) : 0 })
-    return number
-  })
-}
+export type PackingInput = { date: string; shift: Shift | ""; product: string; rolls: number | null; sticker: string; packingGw: number | null }
 
-/** Packing: finished rolls of one product into stock. */
+/** Packing: finished rolls of one product into stock. Returns the PCK number. */
 export function savePacking(f: PackingInput) {
   if (!f.shift) throw new Error("Pilih shift.")
   if (!f.product) throw new Error("Pilih produk.")
   if (!f.rolls || f.rolls <= 0 || !Number.isInteger(f.rolls)) throw new Error("Jumlah roll harus bilangan bulat lebih dari 0.")
-  if (f.gw == null || f.gw <= 0 || f.nw == null || f.nw <= 0) throw new Error("GW dan NW harus lebih dari 0.")
-  return post("packing", { date: f.date, shift: f.shift, product: f.product, rolls: f.rolls, gw: f.gw, nw: f.nw, remarks: f.remarks, sticker: f.sticker.trim(), packingGw: f.packingGw, overPct: f.overPct })
+  if (f.packingGw != null && f.packingGw <= 0) throw new Error("GW packing harus lebih dari 0, atau dikosongkan.")
+  const shift = f.shift
+  const rolls = f.rolls
+  return transaction(async (w) => {
+    const p = await w.get<Product>(PRODUCTS, f.product)
+    if (!p) throw new Error("Produk tidak ditemukan.")
+    if (p.active === false) throw new Error(`Produk ${p.code} tidak aktif.`)
+    const weights = packingWeights(p, rolls, f.packingGw)
+    if (!weights) throw new Error(`Isi dulu gross kg produk ${p.code} di tab Produk.`)
+    const after = (p.fgRolls ?? 0) + rolls
+    const id = w.newId(FINISHED_MOVEMENTS)
+    const number = await nextNumber(w, "PCK", f.date)
+    const movement: Omit<FinishedMovement, "id"> = {
+      number,
+      kind: "packing",
+      date: f.date,
+      shift,
+      product: f.product,
+      productLabel: productLabel(p),
+      rolls,
+      gw: weights.gw,
+      nw: weights.nw,
+      rollsAfter: after,
+      ...(f.sticker.trim() && { sticker: f.sticker.trim() }),
+      packingGw: f.packingGw,
+      overPct: weights.overPct,
+      remarks: "",
+      ...savedBy(),
+    }
+    await w.set(FINISHED_MOVEMENTS, id, movement)
+    await w.update(PRODUCTS, f.product, { fgRolls: after, fgGw: round3((p.fgGw ?? 0) + weights.gw), fgNw: round3((p.fgNw ?? 0) + weights.nw) })
+    return number
+  })
 }
 
-/** Koreksi: rolls (and weights) in or out of a product's stock, with a reason. */
-export function saveFinishedCorrection(f: { date: string; product: string; direction: "in" | "out" | ""; rolls: number | null; gw: number | null; nw: number | null; reason: string }) {
-  if (!f.product) throw new Error("Pilih produk.")
-  if (!f.direction) throw new Error("Pilih masuk atau keluar.")
-  if (!f.rolls || f.rolls <= 0 || !Number.isInteger(f.rolls)) throw new Error("Jumlah roll harus bilangan bulat lebih dari 0.")
-  if (!f.reason.trim()) throw new Error("Alasan koreksi wajib diisi.")
-  const sign = f.direction === "in" ? 1 : -1
-  return post("correction", { date: f.date, product: f.product, rolls: sign * f.rolls, gw: sign * (f.gw ?? 0), nw: sign * (f.nw ?? 0), remarks: f.reason })
+/** Cancels a Packing entry with an opposite movement (rolls out); refused when the rolls are no longer in stock. */
+export function cancelPacking(id: string, reason: string) {
+  if (!reason.trim()) throw new Error("Alasan wajib diisi.")
+  return transaction(async (w) => {
+    const m = await w.get<FinishedMovement>(FINISHED_MOVEMENTS, id)
+    if (!m || m.kind !== "packing") throw new Error("Data packing tidak ditemukan.")
+    if (m.cancelled) throw new Error(`${m.number} sudah dibatalkan.`)
+    const p = await w.get<Product>(PRODUCTS, m.product)
+    if (!p) throw new Error("Produk tidak ditemukan.")
+    const after = (p.fgRolls ?? 0) - m.rolls
+    if (after < 0) throw new Error(`Stok ${p.code} tinggal ${p.fgRolls ?? 0} roll; tidak bisa membatalkan ${m.rolls} roll.`)
+    const cancelId = w.newId(FINISHED_MOVEMENTS)
+    const cancel: Omit<FinishedMovement, "id"> = {
+      number: m.number,
+      kind: "cancel",
+      date: m.date,
+      ...(m.shift && { shift: m.shift }),
+      product: m.product,
+      productLabel: m.productLabel,
+      rolls: -m.rolls,
+      gw: -m.gw,
+      nw: -m.nw,
+      rollsAfter: after,
+      cancels: id,
+      remarks: reason.trim(),
+      ...savedBy(),
+    }
+    await w.set(FINISHED_MOVEMENTS, cancelId, cancel)
+    await w.update(FINISHED_MOVEMENTS, id, { cancelled: true })
+    // Rounding leftovers are cleared when the last roll leaves.
+    await w.update(PRODUCTS, m.product, { fgRolls: after, fgGw: after ? Math.max(round3((p.fgGw ?? 0) - m.gw), 0) : 0, fgNw: after ? Math.max(round3((p.fgNw ?? 0) - m.nw), 0) : 0 })
+  })
 }
 
 const PRODUCT_CODE = /^[A-Z0-9][A-Z0-9._-]*$/
 
-export type ProductInput = Omit<Product, "id" | "fgRolls" | "fgGw" | "fgNw">
+export type ProductInput = Pick<Product, "code" | "type" | "size" | "colour" | "grossKg" | "tubeKg" | "active">
 
 export function saveProduct(input: ProductInput, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
   if (!PRODUCT_CODE.test(code)) throw new Error("Kode hanya boleh huruf, angka, titik, garis bawah dan strip.")
-  const data = { ...input, code, loom: input.loom.trim(), type: input.type.trim(), size: input.size.trim(), colour: input.colour.trim(), colourZh: (input.colourZh ?? "").trim(), print: input.print.trim() }
+  if (!(input.grossKg && input.grossKg > 0)) throw new Error("Gross kg harus lebih dari 0.")
+  if (input.tubeKg != null && (input.tubeKg < 0 || input.tubeKg >= input.grossKg)) throw new Error("Kg paper tube harus di antara 0 dan gross kg.")
+  const data = { code, type: input.type.trim(), size: input.size.trim(), colour: input.colour.trim(), grossKg: input.grossKg, tubeKg: input.tubeKg ?? 0, active: input.active }
   return transaction(async (w) => {
     const current = await w.get(PRODUCTS, code)
     if (isNew && current) throw new Error(`Produk ${code} sudah ada.`)
