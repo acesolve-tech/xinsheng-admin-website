@@ -1,4 +1,5 @@
-import { addRecord, updateRecord } from "@/lib/db"
+import { addRecord, transaction, updateRecord } from "@/lib/db"
+import { PRODUCTION_DEPARTMENTS } from "@/lib/production"
 
 /**
  * Departments: `departments/{code}` (same shape as the earlier version's, so its data reads again).
@@ -17,4 +18,17 @@ export function saveDepartment(input: Omit<Department, "id">, isNew: boolean) {
   if (!DEPARTMENT_CODE.test(code)) throw new Error("Kode hanya boleh huruf, angka, titik, garis bawah dan strip.")
   const data = { ...input, code, name: input.name.trim() }
   return isNew ? addRecord(DEPARTMENTS, data, code) : updateRecord(DEPARTMENTS, code, data)
+}
+
+/** Adds the missing production departments (Extruder, Loom, Laminasi, Packing). Returns the codes added. */
+export function addProductionDepartments() {
+  return transaction(async (w) => {
+    const added: string[] = []
+    for (const d of PRODUCTION_DEPARTMENTS) {
+      if (await w.get(DEPARTMENTS, d.code)) continue
+      await w.set(DEPARTMENTS, d.code, { code: d.code, name: d.name, active: true })
+      added.push(d.code)
+    }
+    return added
+  })
 }

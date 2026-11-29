@@ -103,7 +103,82 @@ service cloud.firestore {
       allow delete: if isDeveloper() && resource.data.get("itemCode", "").matches("(?i)UJI-.*");
     }
 
-    // Number counters ({BBM|BBK}-{bank id}-YYYY-MM = { last }); they only go up.
+    // ---- Gudang production flow (quantities only; never journals) ----
+
+    // Production settings: settings/production = { extruderTarget }.
+    match /settings/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && id == "production" && request.resource.data.extruderTarget is number;
+    }
+
+    // Suppliers (lib/suppliers.ts): {code}; the code never changes, deactivated, never deleted.
+    match /suppliers/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.code == code;
+      allow update: if signedIn() && request.resource.data.code == resource.data.code;
+    }
+
+    // Truk masuk (lib/truck.ts), Cuci / recycle (lib/processing.ts), Extruder (lib/extruder.ts): added only.
+    match /truckWeighings/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by.uid == request.auth.uid && request.resource.data.net > 0
+        && exists(/databases/$(database)/documents/inventoryItems/$(request.resource.data.item));
+      allow delete: if isDeveloper() && resource.data.get("test", false) == true;
+    }
+    match /processRuns/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by.uid == request.auth.uid;
+      allow delete: if isDeveloper() && resource.data.get("test", false) == true;
+    }
+    match /extruderIssues/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by.uid == request.auth.uid && request.resource.data.lines.size() > 0;
+      allow delete: if isDeveloper() && resource.data.get("test", false) == true;
+    }
+
+    // Kain loom (lib/rolls.ts): rolls/{roll number}. In stock → to Laminasi or cancelled; a Laminasi
+    // take can be cancelled (back in stock). Never deleted.
+    match /rolls/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && id == string(request.resource.data.number) && request.resource.data.status == "instock";
+      allow update: if signedIn() && request.resource.data.number == resource.data.number
+        && ((resource.data.status == "instock" && request.resource.data.status in ["issued", "cancelled"])
+          || (resource.data.status == "issued" && request.resource.data.status == "instock"));
+    }
+    match /laminasiIssues/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by.uid == request.auth.uid && request.resource.data.status == "taken";
+      allow update: if signedIn() && resource.data.status == "taken" && request.resource.data.status == "cancelled"
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["status", "cancelReason"]);
+    }
+    // Grades and loom machines: {code}; the code never changes, deactivated, never deleted.
+    match /clothGrades/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.code == code;
+      allow update: if signedIn() && request.resource.data.code == resource.data.code;
+    }
+    match /looms/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.code == code;
+      allow update: if signedIn() && request.resource.data.code == resource.data.code;
+    }
+
+    // Barang jadi (lib/finished-goods.ts): products/{code} with live stock (never below zero), and
+    // movements (Packing, its cancel) that are only added; a Packing entry may only get `cancelled`.
+    match /products/{code} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.code == code && request.resource.data.get("fgRolls", 0) == 0;
+      allow update: if signedIn() && request.resource.data.code == resource.data.code && request.resource.data.get("fgRolls", 0) >= 0;
+    }
+    match /finishedMovements/{id} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.resource.data.by.uid == request.auth.uid
+        && exists(/databases/$(database)/documents/products/$(request.resource.data.product));
+      allow update: if signedIn() && resource.data.kind == "packing" && resource.data.get("cancelled", false) == false
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(["cancelled"]) && request.resource.data.cancelled == true;
+    }
+
+    // Number counters ({BBM|BBK}-{bank id}-YYYY-MM, {TM|CC|RC|OUT|LAM|PCK}-YYYY-MM, ROLL = { last }); they only go up.
     match /counters/{id} {
       allow read: if signedIn();
       allow create: if signedIn();

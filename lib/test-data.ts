@@ -5,15 +5,18 @@ import { BANKS, BANK_TRANSACTIONS, VOUCHER_NUMBER, type Bank, type BankTransacti
 import { withBusy } from "@/lib/busy"
 import { transaction } from "@/lib/db"
 import { DEPARTMENTS, type Department } from "@/lib/departments"
+import { EXTRUDER_ISSUES } from "@/lib/extruder"
 import { db } from "@/lib/firebase"
 import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, move, type InventoryItem, type InventoryMovement } from "@/lib/inventory"
 import { JOURNALS, OPENING_TEST_ID, type Journal } from "@/lib/journal"
+import { PROCESS_RUNS } from "@/lib/processing"
+import { TRUCKS } from "@/lib/truck"
 
 /**
  * Test data ("data uji"): everything hanging off a bank whose account no. starts with UJI-, an item whose
  * code starts with UJI- or a department whose code starts with UJI. `findTestData` lists it and
  * `clearTestData` deletes it (Developer only; firestore.rules refuse deleting anything not marked UJI).
- * Also deleted: the HPP journals of the months the test data is in (worked out from it) and the test
+ * Also deleted: Truk masuk, Cuci / recycle and Extruder documents of UJI items (marked `test: true` when saved), the HPP journals of the months the test data is in (worked out from it) and the test
  * Saldo awal (OPENING_TEST_ID); the real Saldo awal is never touched. Accounts, report lines and the
  * change log are never deleted.
  */
@@ -29,6 +32,8 @@ export type TestData = {
   items: InventoryItem[]
   movements: InventoryMovement[]
   departments: Department[]
+  /** Truk masuk, Cuci / recycle and Extruder documents of UJI items. */
+  production: { path: string; id: string }[]
   /** HPP bulanan journals of the months with test rows or test stock movements. */
   cogs: Journal[]
   /** The test Saldo awal journal, if any. */
@@ -53,6 +58,7 @@ async function find(): Promise<TestData> {
   const rows = await allIn<BankTransaction>(BANK_TRANSACTIONS, "bank", bankIds)
   const journals = await allIn<Journal>(JOURNALS, "source.bank", bankIds)
   const movements = await allIn<InventoryMovement>(INVENTORY_MOVEMENTS, "item", items.map((i) => i.id))
+  const production = (await Promise.all([TRUCKS, PROCESS_RUNS, EXTRUDER_ISSUES].map(async (path) => (await all<{ id: string }>(path, ["test", "==", true])).map((d) => ({ path, id: d.id }))))).flat()
   const counters = [
     ...new Set(
       rows.flatMap((r) => {
@@ -67,7 +73,7 @@ async function find(): Promise<TestData> {
     return snap.exists() ? ({ id: snap.id, ...snap.data() } as Journal) : null
   }
   const cogs = (await Promise.all(months.map((m) => one(`HPP-${m}`)))).filter((j): j is Journal => !!j)
-  return { banks, rows, journals, counters, items, movements, departments, cogs, opening: await one(OPENING_TEST_ID) }
+  return { banks, rows, journals, counters, items, movements, departments, production, cogs, opening: await one(OPENING_TEST_ID) }
 }
 
 /** Deletes per transaction (each delete is a write plus its log entry; Firestore allows 500). */
@@ -106,6 +112,7 @@ async function clear(data: TestData) {
 
   const docs: [string, string][] = [
     ...data.rows.map((r) => [BANK_TRANSACTIONS, r.id] as [string, string]),
+    ...data.production.map((d) => [d.path, d.id] as [string, string]),
     ...data.counters.map((id) => ["counters", id] as [string, string]),
     ...data.movements.map((m) => [INVENTORY_MOVEMENTS, m.id] as [string, string]),
     ...data.items.flatMap((i) => [[INVENTORY_ITEMS, i.id], ...(i.code ? [["inventoryCodes", i.code]] : [])] as [string, string][]),

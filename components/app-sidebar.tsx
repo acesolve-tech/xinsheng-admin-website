@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut } from "firebase/auth";
 import { toast } from "sonner";
-import { ArrowLeftRightIcon, BookCheckIcon, BookOpenIcon, BookTextIcon, Building2Icon, CoinsIcon, FactoryIcon, FlagIcon, FlaskConicalIcon, HistoryIcon, LandmarkIcon, ListChecksIcon, ListTreeIcon, LogOutIcon, NotebookPenIcon, PackageIcon, ScaleIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
+import { ArrowLeftRightIcon, BookCheckIcon, BookOpenIcon, BookTextIcon, Building2Icon, CoinsIcon, FactoryIcon, FlagIcon, FlameIcon, FlaskConicalIcon, Grid3x3Icon, HistoryIcon, LandmarkIcon, LayersIcon, ListChecksIcon, ListTreeIcon, LogOutIcon, NotebookPenIcon, PackageCheckIcon, PackageIcon, ScaleIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
 
 import { roleLabel, useAuth } from "@/components/auth-provider";
 import { Logo } from "@/components/logo";
@@ -46,6 +46,10 @@ export const nav: { label: string; items: NavLink[] }[] = [
     label: "Gudang",
     items: [
       { title: "Stok bahan baku", url: "/inventory", icon: PackageIcon },
+      { title: "Extruder", url: "/extruder", icon: FlameIcon },
+      { title: "Loom", url: "/loom", icon: Grid3x3Icon },
+      { title: "Laminasi", url: "/laminasi", icon: LayersIcon },
+      { title: "Packing", url: "/packing", icon: PackageCheckIcon },
       { title: "Riwayat stok", url: "/inventory-movements", icon: ArrowLeftRightIcon },
       { title: "Nilai persediaan", url: "/inventory-value", icon: CoinsIcon },
       { title: "Departemen", url: "/departments", icon: Building2Icon },

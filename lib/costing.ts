@@ -10,7 +10,8 @@ import { lastDay, netByAccount, nextMonth } from "@/lib/ledger"
  *
  * Value: moving weighted average per item, movements in date order. An "in" adds its `value` (purchase,
  * opening stock) or, without one, qty × current average; an "out" takes its `value` (a cancelled purchase)
- * or qty × current average. Usage = outs typed in Stok bahan baku (not made by a journal).
+ * or qty × current average. Usage = outs typed in Stok bahan baku or issued to the Extruder (not made by a
+ * journal, not washing). Cuci / recycle moves value: the clean output takes exactly what its dirty inputs gave up.
  *
  * HPP bulanan (one journal per month, id `HPP-YYYY-MM`, dated the month's last day):
  *   usage of the month          Dr 105201 WIP           Cr each item's inventory account
@@ -23,22 +24,31 @@ export const COGS_ACCOUNTS = { wip: "105201", fg: "105301", cogs: "510101" } as 
 
 export type ValuedMovement = InventoryMovement & { cost: number; qtyAfter: number; valueAfter: number }
 
-const byTime = (a: InventoryMovement, b: InventoryMovement) => a.date.localeCompare(b.date) || a.savedAt.localeCompare(b.savedAt)
+// Outs before ins at the same moment, so a washing run's clean output comes after its dirty inputs.
+const byTime = (a: InventoryMovement, b: InventoryMovement) => a.date.localeCompare(b.date) || a.savedAt.localeCompare(b.savedAt) || b.out - a.out
+
+const isProcessing = (m: InventoryMovement) => m.kind === "wash" || m.kind === "recycle"
+
+/** Production usage (goes to WIP in HPP bulanan): outs not made by a journal and not washing / recycling. */
+export const isUsage = (m: InventoryMovement) => m.out > 0 && !m.source && !isProcessing(m)
 
 /** Each item's movements in order, with the rupiah each one added (+) or took (−). */
 export function valueMovements(movements: InventoryMovement[]) {
   const out = new Map<string, ValuedMovement[]>()
+  // Rupiah the dirty inputs of each washing run gave up, handed to its clean output.
+  const processed = new Map<string, number>()
   for (const m of [...movements].sort(byTime)) {
     const list = out.get(m.item) ?? []
     const prev = list.at(-1)
     const qty = prev?.qtyAfter ?? 0
     const value = prev?.valueAfter ?? 0
     const avg = qty > 0 ? value / qty : 0
-    const added = m.in ? (m.value ?? m.in * avg) : 0
+    const added = m.in ? (m.value ?? (isProcessing(m) && processed.has(m.batch) ? processed.get(m.batch)! : m.in * avg)) : 0
     const qtyAfter = Math.round((qty + m.in - m.out) * 1000) / 1000
     // The last unit out takes whatever value is left, so rounding never strands rupiah.
     const taken = m.out ? (m.value ?? (qtyAfter <= 0 ? value + added : m.out * avg)) : 0
     const valueAfter = qtyAfter <= 0 ? 0 : round2(value + added - taken)
+    if (isProcessing(m) && taken) processed.set(m.batch, round2((processed.get(m.batch) ?? 0) + taken))
     list.push({ ...m, cost: round2(added - taken), qtyAfter, valueAfter })
     out.set(m.item, list)
   }
@@ -49,9 +59,9 @@ export type ItemMonth = {
   item: InventoryItem
   begin: { qty: number; value: number }
   in: { qty: number; value: number }
-  /** Outs typed in Stok bahan baku: used in production. */
+  /** Outs typed in Stok bahan baku or issued to the Extruder: used in production. */
   usage: { qty: number; value: number }
-  /** Outs made by journals (e.g. raw material sold or returned through the bank). */
+  /** Other outs: made by journals (raw material sold or returned through the bank) or sent to washing / recycling. */
   otherOut: { qty: number; value: number }
   end: { qty: number; value: number }
 }
@@ -73,8 +83,8 @@ export function monthValues(items: InventoryItem[], valued: Map<string, ValuedMo
       item,
       begin: { qty: before?.qtyAfter ?? 0, value: before?.valueAfter ?? 0 },
       in: sum(within.filter((m) => m.in > 0), (m) => m.in),
-      usage: sum(within.filter((m) => m.out > 0 && !m.source), (m) => m.out),
-      otherOut: sum(within.filter((m) => m.out > 0 && !!m.source), (m) => m.out),
+      usage: sum(within.filter(isUsage), (m) => m.out),
+      otherOut: sum(within.filter((m) => m.out > 0 && !isUsage(m)), (m) => m.out),
       end: { qty: last?.qtyAfter ?? 0, value: last?.valueAfter ?? 0 },
     }
   })

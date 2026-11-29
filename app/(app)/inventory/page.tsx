@@ -3,24 +3,28 @@
 import { Suspense, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { ArrowLeftRightIcon, HistoryIcon, PencilIcon, PlusIcon, UploadIcon } from "lucide-react"
+import { ArrowLeftRightIcon, DropletsIcon, HistoryIcon, PackageIcon, PencilIcon, PlusIcon, TruckIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { DataTable, type Column } from "@/components/data-table"
 import { InventoryImport } from "@/components/inventory-import"
 import { NumberInput } from "@/components/number-input"
 import { SimpleSelect } from "@/components/simple-select"
+import { TabBar } from "@/components/tab-bar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useCollection } from "@/hooks/use-collection"
+import { useCollection, type CollectionState } from "@/hooks/use-collection"
 import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { DEPARTMENTS, departmentLabel, type Department } from "@/lib/departments"
-import { INVENTORY_ITEMS, MAX_PER_SAVE, UNITS, addItem, cleanCode, nextCode, round3, saveMovements, updateItem, type InventoryItem } from "@/lib/inventory"
+import { CONDITIONS, INVENTORY_ITEMS, MAX_PER_SAVE, UNITS, addItem, cleanCode, itemLabel, nextCode, round3, saveMovements, updateItem, type Condition, type InventoryItem } from "@/lib/inventory"
 import { cn, formatNumber, today } from "@/lib/utils"
+
+import { Processing } from "./processing"
+import { Trucks } from "./trucks"
 
 /** "" = every department, "-" = items without one. */
 const NO_DEPARTMENT = "-"
@@ -34,10 +38,35 @@ export default function InventoryPage() {
   )
 }
 
+const TABS = [
+  { value: "stok", label: "Stok", icon: PackageIcon },
+  { value: "truk", label: "Truk masuk", icon: TruckIcon },
+  { value: "cuci", label: "Cuci / recycle", icon: DropletsIcon },
+] as const
+type Tab = (typeof TABS)[number]["value"]
+
+/** Tabs: Stok (?department=), Truk masuk (?tab=truk) and Cuci / recycle (?tab=cuci); ?q= fills their search. */
 function Inventory() {
   const router = useRouter()
-  const department = useSearchParams().get("department") ?? ""
+  const params = useSearchParams()
+  const tab = (TABS.find((t) => t.value === params.get("tab"))?.value ?? "stok") as Tab
   const items = useCollection<InventoryItem>(INVENTORY_ITEMS, { orderBy: "name" })
+  return (
+    <div className="flex flex-col gap-4">
+      <TabBar tabs={[...TABS]} value={tab} onChange={(t) => router.replace(t === "stok" ? "/inventory" : `/inventory?tab=${t}`)} />
+      {tab === "truk" ? (
+        <Trucks key={params.get("q")} items={items.data} initialSearch={params.get("q") ?? ""} />
+      ) : tab === "cuci" ? (
+        <Processing key={params.get("q")} items={items.data} initialSearch={params.get("q") ?? ""} />
+      ) : (
+        <Stock items={items} department={params.get("department") ?? ""} />
+      )}
+    </div>
+  )
+}
+
+function Stock({ items, department }: { items: CollectionState<InventoryItem>; department: string }) {
+  const router = useRouter()
   const departments = useCollection<Department>(DEPARTMENTS, { orderBy: "code" })
   const accounts = useCollection<Account>(ACCOUNTS, { orderBy: "code" })
   // Accounts linked to inventory in Daftar akun: where an item's value is kept.
@@ -66,8 +95,13 @@ function Inventory() {
   const columns: Column<InventoryItem>[] = [
     { header: "Kode", cell: (i) => (i.code ? <span className="font-medium whitespace-nowrap">{i.code}</span> : <Badge variant="warning">Belum ada</Badge>) },
     { header: "Bahan baku", cell: (i) => <span className="font-medium">{i.name}</span> },
-    { header: "Stok", cell: (i) => <span className={cn("font-semibold", i.stock === 0 && "text-muted-foreground")}>{formatNumber(i.stock)}</span>, className: "text-right tabular-nums" },
+    {
+      header: "Stok",
+      cell: (i) => <span className={cn("font-semibold", i.stock === 0 && "text-muted-foreground")}>{formatNumber(i.stock)}</span>,
+      className: "text-right tabular-nums",
+    },
     { header: "Satuan", cell: (i) => i.unit },
+    { header: "Kondisi", cell: (i) => (i.condition ? CONDITIONS[i.condition] : ""), className: "hidden lg:table-cell" },
     { header: "Departemen", cell: (i) => (i.department ? departmentName.get(i.department) ?? i.department : <span className="text-muted-foreground">—</span>), className: "hidden md:table-cell" },
     { header: "Status", cell: (i) => !i.active && <Badge variant="outline">Nonaktif</Badge> },
     {
@@ -179,6 +213,8 @@ function ItemForm({
   const [department, setDepartment] = useState(item?.department ?? "")
   const [active, setActive] = useState(item?.active !== false)
   const [account, setAccount] = useState(item?.account ?? "")
+  const [condition, setCondition] = useState<Condition | "">(item?.condition ?? "")
+  const [cleanTo, setCleanTo] = useState(item?.cleanTo ?? "")
   const [opening, setOpening] = useState<number | null>(null)
   const [openingValue, setOpeningValue] = useState<number | null>(null)
   const [date, setDate] = useState(today)
@@ -194,8 +230,9 @@ function ItemForm({
     setError(null)
     setBusy(true)
     try {
-      if (item) await updateItem(item.id, { code: c, name: n, unit, group, department, account, active })
-      else await addItem({ code: c, name: n, unit, group, department, account }, opening ? { qty: opening, date, value: openingValue ?? undefined } : null)
+      const extra = { condition, cleanTo }
+      if (item) await updateItem(item.id, { code: c, name: n, unit, group, department, account, ...extra, active })
+      else await addItem({ code: c, name: n, unit, group, department, account, ...extra }, opening ? { qty: opening, date, value: openingValue ?? undefined } : null)
       toast.success(`Bahan baku ${c} ${n} ${item ? "disimpan" : "ditambahkan"}.`)
       onDone()
     } catch (err) {
@@ -268,7 +305,37 @@ function ItemForm({
             ]}
             placeholder="— Tidak ada —"
           />
+          <FieldDescription>Extruder atau Laminasi: bahan ini bisa dipilih di halaman itu.</FieldDescription>
         </Field>
+        <Field className="sm:col-span-2">
+          <FieldLabel htmlFor="condition">Kondisi</FieldLabel>
+          <SimpleSelect
+            id="condition"
+            value={condition}
+            onChange={(v) => setCondition(v as Condition | "")}
+            options={[
+              { value: "", label: "— Tidak diisi —" },
+              { value: "dirty", label: CONDITIONS.dirty },
+              { value: "clean", label: CONDITIONS.clean },
+              // Older values stay selectable on items that have them.
+              ...(condition && condition !== "dirty" && condition !== "clean" ? [{ value: condition, label: CONDITIONS[condition] }] : []),
+            ]}
+            placeholder="— Tidak diisi —"
+          />
+        </Field>
+        {condition === "dirty" && (
+          <Field className="sm:col-span-2">
+            <FieldLabel htmlFor="cleanTo">Setelah dicuci menjadi</FieldLabel>
+            <SimpleSelect
+              id="cleanTo"
+              value={cleanTo}
+              onChange={setCleanTo}
+              options={[{ value: "", label: "— Belum dipilih —" }, ...items.filter((i) => i.id !== item?.id && i.active && i.condition !== "dirty").map((i) => ({ value: i.id, label: itemLabel(i) }))]}
+              placeholder="— Belum dipilih —"
+            />
+            <FieldDescription>Bahan bersih yang diisi otomatis saat mencatat Cuci / recycle.</FieldDescription>
+          </Field>
+        )}
         {item ? (
           <>
             <p className="sm:col-span-2 text-sm text-muted-foreground">
