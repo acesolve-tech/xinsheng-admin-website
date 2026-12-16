@@ -4,6 +4,7 @@ import { useState } from "react"
 import { BookCheckIcon } from "lucide-react"
 import { toast } from "sonner"
 
+import { JournalFilterField, useJournalFilter } from "@/components/journal-filter"
 import { JournalView } from "@/components/journal-view"
 import { MonthPicker } from "@/components/month-picker"
 import { NumberInput } from "@/components/number-input"
@@ -17,9 +18,15 @@ import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, type InventoryItem, type Inventor
 import { cancelJournal } from "@/lib/journal"
 import { cn, formatNumber, today } from "@/lib/utils"
 
-/** The month's cost of goods sold from stock usage and production costs, posted as one HPP journal. */
+/**
+ * The month's cost of goods sold from stock usage and production costs, posted as one HPP journal.
+ * Like Laba rugi / Neraca, the production costs can be shown from some bank accounts / sources only
+ * (view only). Stock usage has no company or bank, so it always counts all stock, and posting always
+ * uses every journal, so a filtered view can never be posted.
+ */
 export default function CogsPage() {
   const ledger = useLedger()
+  const filter = useJournalFilter(ledger.journals)
   const items = useCollection<InventoryItem>(INVENTORY_ITEMS)
   const movements = useCollection<InventoryMovement>(INVENTORY_MOVEMENTS)
   const [month, setMonth] = useState(() => today().slice(0, 7))
@@ -29,16 +36,21 @@ export default function CogsPage() {
 
   const posted = ledger.journals.find((j) => j.id === `HPP-${month}`)
   const months = monthValues(items.data, valueMovements(movements.data), month)
-  const c = computeCogs({
-    month,
-    journals: ledger.journals,
-    accounts: ledger.accounts,
-    months,
-    wipEnd: posted ? (posted.cogs?.wipEnd ?? 0) : (wipEnd ?? 0),
-    fgEnd: posted ? (posted.cogs?.fgEnd ?? 0) : (fgEnd ?? 0),
-  })
+  const cogsOf = (journals: typeof ledger.journals) =>
+    computeCogs({
+      month,
+      journals,
+      accounts: ledger.accounts,
+      months,
+      wipEnd: posted ? (posted.cogs?.wipEnd ?? 0) : (wipEnd ?? 0),
+      fgEnd: posted ? (posted.cogs?.fgEnd ?? 0) : (fgEnd ?? 0),
+    })
+  // Everything: what is posted and checked against the posted journal.
+  const all = cogsOf(ledger.journals)
+  // What is shown: the chosen sources only when filtered.
+  const c = filter.filtered ? cogsOf(filter.journals) : all
   // A posted month whose stock or costs changed afterwards.
-  const stale = posted && (posted.cogs?.usage !== c.usageTotal || posted.cogs?.costs !== c.costsTotal || posted.cogs?.cogs !== c.cogs)
+  const stale = posted && (posted.cogs?.usage !== all.usageTotal || posted.cogs?.costs !== all.costsTotal || posted.cogs?.cogs !== all.cogs)
   const loading = ledger.loading || items.loading || movements.loading
 
   async function run(action: () => Promise<string>, done: (n: string) => string) {
@@ -52,7 +64,7 @@ export default function CogsPage() {
   }
 
   const row = (label: string, value: number, opts: { strong?: boolean; sign?: "+" | "−"; note?: string } = {}) => (
-    <tr className={cn("border-b last:border-0", opts.strong && "bg-brand-soft/60 font-medium text-brand")}>
+    <tr key={label} className={cn("border-b last:border-0", opts.strong && "bg-brand-soft/60 font-medium text-brand")}>
       <td className="px-3 py-2">
         {opts.sign && <span className="mr-2 text-muted-foreground">{opts.sign}</span>}
         {label}
@@ -73,9 +85,17 @@ export default function CogsPage() {
         {COGS_ACCOUNTS.fg}), lalu HPP ({COGS_ACCOUNTS.cogs}). Isi nilai barang dalam proses dan barang jadi yang masih tersisa di akhir bulan; 0 bila semua
         produksi sudah terjual.
       </p>
+      <JournalFilterField filter={filter} report="Biaya produksi" />
+      {filter.filtered && (
+        <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
+          Hanya untuk dilihat: biaya produksi dihitung dari pilihan di atas, tetapi pemakaian bahan baku tetap dari semua stok (stok tidak dipisah per
+          rekening). Saldo awal barang dalam proses / barang jadi hanya ikut bila HPP bulanan dipilih. Posting HPP selalu memakai semua data, jadi
+          kosongkan pilihan dulu untuk memposting.
+        </p>
+      )}
       {stale && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          Data bulan ini berubah setelah HPP diposting (sekarang HPP {formatNumber(c.cogs)}). Batalkan lalu posting ulang.
+          Data bulan ini berubah setelah HPP diposting (sekarang HPP {formatNumber(all.cogs)}). Batalkan lalu posting ulang.
         </p>
       )}
 
@@ -111,9 +131,9 @@ export default function CogsPage() {
         </table>
       </div>
 
-      {c.problems.length > 0 && (
+      {all.problems.length > 0 && (
         <ul className="list-inside list-disc rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {c.problems.map((p) => (
+          {all.problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
         </ul>
@@ -130,7 +150,12 @@ export default function CogsPage() {
           />
         </div>
       ) : (
-        <Button className="w-fit" onClick={() => run(() => postCogs(c), (n) => `HPP ${n} diposting.`)} disabled={busy || loading || c.problems.length > 0 || !c.lines.length}>
+        <Button
+          className="w-fit"
+          onClick={() => run(() => postCogs(all), (n) => `HPP ${n} diposting.`)}
+          disabled={busy || loading || filter.filtered || all.problems.length > 0 || !all.lines.length}
+          title={filter.filtered ? "Kosongkan pilihan rekening / jurnal untuk memposting" : undefined}
+        >
           <BookCheckIcon />
           Posting HPP {month}
         </Button>
