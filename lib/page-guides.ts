@@ -142,7 +142,13 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
   },
   "/balance-sheet": {
     purpose: "Neraca: harta (aset), hutang dan modal perusahaan pada akhir bulan.",
-    steps: ["Pilih bulan.", "Pastikan tertulis hijau 'Seimbang'.", "Klik nama akun untuk melihat rinciannya di Buku besar."],
+    steps: [
+      "Pilih bulan.",
+      "Pastikan tertulis hijau 'Seimbang'.",
+      "Untuk neraca dari rekening tertentu saja (misalnya NR, atau kedua REK PT), pilih rekeningnya di 'Hitung dari rekening bank / jurnal' (bisa lebih dari satu; tambahkan Jurnal umum / Saldo awal / HPP kalau perlu). Kosongkan untuk neraca lengkap.",
+      "Centang 'Tampilkan rincian akun' untuk melihat akun di bawah tiap baris; klik akun untuk membuka Buku besar.",
+      "Klik Ekspor CSV untuk mengunduh neraca yang tampil (format dua kolom seperti NERACA).",
+    ],
   },
   "/profit-loss": {
     purpose: "Laba rugi: penjualan dikurangi HPP dan biaya, untuk bulan ini dan sejak Januari.",

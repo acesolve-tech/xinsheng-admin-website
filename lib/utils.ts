@@ -16,3 +16,18 @@ export const formatDay = (date?: string) => (date ? dayFormat.format(new Date(`$
 const pad = (n: number) => String(n).padStart(2, "0")
 /** Today as YYYY-MM-DD in local time. */
 export const today = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+
+/** Downloads `rows` as a UTF-8 CSV (with BOM so Excel reads the text right). Numbers are written plain. */
+export function downloadCsv(fileName: string, rows: (string | number | null | undefined)[][]) {
+  const cell = (v: string | number | null | undefined) => {
+    const s = v == null ? "" : String(v)
+    return /[",\n\r;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
+  }
+  const text = "﻿" + rows.map((r) => r.map(cell).join(",")).join("\r\n")
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }))
+  const a = Object.assign(document.createElement("a"), { href: url, download: fileName })
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+}
