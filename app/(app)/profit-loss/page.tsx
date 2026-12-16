@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { DownloadIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { JournalFilterField, useJournalFilter } from "@/components/journal-filter"
@@ -16,6 +16,8 @@ import { useLedger } from "@/hooks/use-ledger"
 import { lastDay, nextMonth } from "@/lib/ledger"
 import { REPORT_LINES, type ReportLine } from "@/lib/report-lines"
 import { labaRugi } from "@/lib/statements"
+import { withBusy } from "@/lib/busy"
+import { downloadLabaRugiPdf } from "@/lib/pdf-report"
 import { cn, downloadCsv, formatDay, formatReport as money, today } from "@/lib/utils"
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
@@ -53,12 +55,28 @@ export default function ProfitLossPage() {
     toast.success(`Laba rugi ${periods[0]} diekspor ke CSV`)
   }
 
+  const exportPdf = () =>
+    withBusy("Membuat PDF…", () =>
+      downloadLabaRugiPdf(
+        `laba-rugi-${month}${filter.slug}.pdf`,
+        { title: "LAPORAN LABA RUGI", period: `PERIODE ${range.toUpperCase()}`, source: filter.filtered ? filter.labels.join(" + ") : undefined },
+        periods,
+        lr.items
+      )
+    )
+      .then(() => toast.success(`Laba rugi ${periods[0]} diekspor ke PDF`))
+      .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
+
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <MonthPicker month={month} onChange={setMonth} />
         <span className="text-sm text-muted-foreground">Periode {range}</span>
-        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
+        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportPdf} disabled={ledger.loading}>
+          <FileTextIcon />
+          Ekspor PDF
+        </Button>
+        <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
           <DownloadIcon />
           Ekspor CSV
         </Button>

@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { DownloadIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MonthPicker } from "@/components/month-picker"
@@ -16,6 +16,8 @@ import { useLedger } from "@/hooks/use-ledger"
 import { lastDay, nextMonth } from "@/lib/ledger"
 import { REPORT_LINES, type ReportLine } from "@/lib/report-lines"
 import { neraca, type NeracaItem } from "@/lib/statements"
+import { withBusy } from "@/lib/busy"
+import { downloadNeracaPdf } from "@/lib/pdf-report"
 import { cn, downloadCsv, formatDay, formatNumber, formatReport as money, today } from "@/lib/utils"
 
 /** "PER 31 DES 2025" */
@@ -47,6 +49,19 @@ export default function BalanceSheetPage() {
     downloadCsv(`neraca-${month}${filter.slug}.csv`, rows)
     toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke CSV`)
   }
+
+  const exportPdf = () =>
+    withBusy("Membuat PDF…", () =>
+      downloadNeracaPdf(
+        `neraca-${month}${filter.slug}.pdf`,
+        { title: "NERACA", period: perLabel(month), source: filter.filtered ? filter.labels.join(" + ") : undefined },
+        nr.left,
+        nr.right,
+        { assets: nr.assets, passiva: nr.passiva }
+      )
+    )
+      .then(() => toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke PDF`))
+      .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
 
   const column = (title: string, items: NeracaItem[], totalLabel: string, total: number) => (
     <div className="flex flex-col overflow-hidden rounded-xl border">
@@ -111,7 +126,11 @@ export default function BalanceSheetPage() {
             {nr.difference ? `Tidak seimbang: selisih ${formatNumber(nr.difference)}` : "Seimbang: total aktiva = total passiva"}
           </span>
         )}
-        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
+        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportPdf} disabled={ledger.loading}>
+          <FileTextIcon />
+          Ekspor PDF
+        </Button>
+        <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
           <DownloadIcon />
           Ekspor CSV
         </Button>
