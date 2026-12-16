@@ -14,10 +14,11 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { useLedger } from "@/hooks/use-ledger"
-import type { Account } from "@/lib/accounts"
+import { useCollection } from "@/hooks/use-collection"
+import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { round2 } from "@/lib/bank-book"
-import { SOURCE_LABELS, cancelJournal, saveManualJournal, type Journal, type LineInput } from "@/lib/journal"
+import { JOURNALS, SOURCE_LABELS, cancelJournal, isLedgerJournal, saveManualJournal, type Journal, type LineInput } from "@/lib/journal"
+import { nextMonth } from "@/lib/ledger"
 import { formatDay, formatNumber, today } from "@/lib/utils"
 
 const SOURCES = [{ value: "", label: "Semua sumber" }, ...Object.entries(SOURCE_LABELS).map(([value, label]) => ({ value, label }))]
@@ -29,10 +30,30 @@ const CANCEL_NOTE: Record<Journal["source"]["kind"], string> = {
   cogs: " HPP bulan itu bisa dihitung dan diposting ulang di HPP bulanan.",
 }
 
+/**
+ * The journals of one month only (the whole ledger when the month is cleared) plus the accounts, so this
+ * page doesn't download every journal ever made. Same shape as useLedger().
+ */
+function useMonthJournals(month: string) {
+  const journals = useCollection<Journal>(
+    JOURNALS,
+    month ? { where: [["date", ">=", `${month}-01`], ["date", "<", `${nextMonth(month)}-01`]] } : { where: [["total", ">=", 0]] }
+  )
+  const accounts = useCollection<Account>(ACCOUNTS, { orderBy: "code" })
+  const byCode = new Map(accounts.data.map((a) => [a.code, a]))
+  return {
+    journals: journals.data.filter(isLedgerJournal),
+    accounts: accounts.data,
+    label: (code: string) => `${code} · ${byCode.get(code)?.nameId ?? "?"}`,
+    loading: journals.loading || accounts.loading,
+    error: journals.error ?? accounts.error,
+  }
+}
+
 /** Every journal of a month, from any source; manual journals are added here. */
 export default function JournalsPage() {
-  const ledger = useLedger()
   const [month, setMonth] = useState(() => today().slice(0, 7))
+  const ledger = useMonthJournals(month)
   const [source, setSource] = useState("")
   const [search, setSearch] = useState("")
   const [viewing, setViewing] = useState<string | null>(null)

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { signOut } from "firebase/auth";
 import { toast } from "sonner";
 import { ArrowLeftRightIcon, BookCheckIcon, BookOpenIcon, BookTextIcon, Building2Icon, CoinsIcon, FactoryIcon, FlagIcon, FlameIcon, FlaskConicalIcon, Grid3x3Icon, HistoryIcon, LandmarkIcon, LayersIcon, ListChecksIcon, ListTreeIcon, LogOutIcon, NotebookPenIcon, PackageCheckIcon, PackageIcon, ScaleIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
 
@@ -22,7 +21,7 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { auth } from "@/lib/firebase";
+import { signOutAndClear } from "@/lib/firebase";
 import { cn } from "@/lib/utils";
 
 type NavLink = { title: string; url: string; icon: LucideIcon };
@@ -147,7 +146,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
           variant="ghost"
           size="icon"
           className="shrink-0 scale-90 text-muted-foreground cursor-pointer hover:bg-destructive/10 hover:text-destructive"
-          onClick={() => signOut(auth).catch((err) => toast.error(err.message))}
+          onClick={() => signOutAndClear().catch((err) => toast.error(err.message))}
           aria-label="Keluar"
           title="Keluar"
         >
