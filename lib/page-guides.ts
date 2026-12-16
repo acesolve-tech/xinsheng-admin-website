@@ -152,7 +152,13 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
   },
   "/profit-loss": {
     purpose: "Laba rugi: penjualan dikurangi HPP dan biaya, untuk bulan ini dan sejak Januari.",
-    steps: ["Pilih bulan.", "Kalau ada peringatan kuning HPP belum diposting, posting dulu di HPP bulanan."],
+    steps: [
+      "Pilih bulan.",
+      "Kalau ada peringatan kuning HPP belum diposting, posting dulu di HPP bulanan.",
+      "Untuk laba rugi dari rekening tertentu saja (misalnya NR, atau kedua REK PT), pilih rekeningnya di 'Hitung dari rekening bank / jurnal' (bisa lebih dari satu). Kosongkan untuk laba rugi lengkap.",
+      "Centang 'Tampilkan rincian akun' untuk melihat akun di bawah tiap baris; klik akun untuk membuka Buku besar.",
+      "Klik Ekspor CSV untuk mengunduh laba rugi yang tampil.",
+    ],
   },
   "/users": {
     purpose: "Daftar orang yang bisa masuk ke aplikasi dan perannya.",
