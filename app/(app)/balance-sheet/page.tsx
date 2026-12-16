@@ -2,32 +2,23 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { DownloadIcon, XIcon } from "lucide-react"
+import { DownloadIcon, FileTextIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { MonthPicker } from "@/components/month-picker"
-import { MultiSelect } from "@/components/multi-select"
+import { JournalFilterField, useJournalFilter } from "@/components/journal-filter"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useCollection } from "@/hooks/use-collection"
 import { useLedger } from "@/hooks/use-ledger"
-import { BANKS, bankLabel, type Bank } from "@/lib/bank-book"
-import { SOURCE_LABELS, type Journal } from "@/lib/journal"
 import { lastDay, nextMonth } from "@/lib/ledger"
 import { REPORT_LINES, type ReportLine } from "@/lib/report-lines"
 import { neraca, type NeracaItem } from "@/lib/statements"
-import { cn, downloadCsv, formatDay, formatNumber, today } from "@/lib/utils"
-
-/** Filter key of a journal: `bank:{bank id}` for Jurnal buku bank, else its source kind (manual, opening, cogs). */
-const keyOf = (j: Journal) => (j.source.kind === "bank" ? `bank:${j.source.bank}` : j.source.kind)
-
-/** Whole rupiah like the client's sheet: "-" for zero, negatives in brackets. */
-const money = (n: number) => {
-  const r = Math.round(n)
-  return !r ? "-" : r < 0 ? `(${formatNumber(-r)})` : formatNumber(r)
-}
+import { withBusy } from "@/lib/busy"
+import { downloadNeracaPdf } from "@/lib/pdf-report"
+import { cn, downloadCsv, formatDay, formatNumber, formatReport as money, today } from "@/lib/utils"
 
 /** "PER 31 DES 2025" */
 const perLabel = (month: string) => `PER ${formatDay(lastDay(month)).toUpperCase()}`
@@ -41,37 +32,36 @@ const perLabel = (month: string) => `PER ${formatDay(lastDay(month)).toUpperCase
 export default function BalanceSheetPage() {
   const ledger = useLedger()
   const lines = useCollection<ReportLine>(REPORT_LINES)
-  const banks = useCollection<Bank>(BANKS)
+  const filter = useJournalFilter(ledger.journals)
   const [month, setMonth] = useState(() => today().slice(0, 7))
-  const [picked, setPicked] = useState<string[]>([])
   const [details, setDetails] = useState(false)
-  const filtered = picked.length > 0
-  const journals = filtered ? ledger.journals.filter((j) => picked.includes(keyOf(j))) : ledger.journals
-  const nr = neraca(journals, ledger.accounts, lines.data, `${nextMonth(month)}-01`)
-
-  const options: { value: string; label: string; chip?: string }[] = [
-    ...banks.data
-      .filter((b) => b.active || picked.includes(`bank:${b.id}`))
-      .sort((a, b) => a.name.localeCompare(b.name))
-      .map((b) => ({ value: `bank:${b.id}`, label: `Bank ${bankLabel(b)}`, chip: b.name })),
-    ...(["manual", "opening", "cogs"] as const).map((k) => ({ value: k, label: SOURCE_LABELS[k] })),
-  ]
-  const option = (v: string) => options.find((o) => o.value === v)
-  const pickedLabels = picked.map((v) => option(v)?.label ?? v)
+  const nr = neraca(filter.journals, ledger.accounts, lines.data, `${nextMonth(month)}-01`)
 
   const exportCsv = () => {
     const cells = (i?: NeracaItem) =>
       !i ? ["", ""] : [(i.kind === "item" ? "    " : "") + i.label.toUpperCase() + (i.kind === "heading" ? " :" : ""), i.kind === "heading" ? "" : Math.round(i.value)]
     const n = Math.max(nr.left.length, nr.right.length)
     const rows: (string | number)[][] = [["NERACA"], [perLabel(month)]]
-    if (filtered) rows.push([`DARI: ${pickedLabels.join(" + ")}`])
+    if (filter.filtered) rows.push([`DARI: ${filter.labels.join(" + ")}`])
     rows.push([])
     for (let i = 0; i < n; i++) rows.push([...cells(nr.left[i]), "", ...cells(nr.right[i])])
     rows.push([], ["TOTAL AKTIVA", Math.round(nr.assets), "", "TOTAL PASSIVA", Math.round(nr.passiva)])
-    const suffix = filtered ? `-${picked.map((v) => option(v)?.chip ?? option(v)?.label ?? v).join("-")}` : ""
-    downloadCsv(`neraca-${month}${suffix.replace(/[^\w-]+/g, "_")}.csv`, rows)
+    downloadCsv(`neraca-${month}${filter.slug}.csv`, rows)
     toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke CSV`)
   }
+
+  const exportPdf = () =>
+    withBusy("Membuat PDF…", () =>
+      downloadNeracaPdf(
+        `neraca-${month}${filter.slug}.pdf`,
+        { title: "NERACA", period: perLabel(month), source: filter.filtered ? filter.labels.join(" + ") : undefined },
+        nr.left,
+        nr.right,
+        { assets: nr.assets, passiva: nr.passiva }
+      )
+    )
+      .then(() => toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke PDF`))
+      .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
 
   const column = (title: string, items: NeracaItem[], totalLabel: string, total: number) => (
     <div className="flex flex-col overflow-hidden rounded-xl border">
@@ -136,30 +126,21 @@ export default function BalanceSheetPage() {
             {nr.difference ? `Tidak seimbang: selisih ${formatNumber(nr.difference)}` : "Seimbang: total aktiva = total passiva"}
           </span>
         )}
-        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
+        <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportPdf} disabled={ledger.loading}>
+          <FileTextIcon />
+          Ekspor PDF
+        </Button>
+        <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
           <DownloadIcon />
           Ekspor CSV
         </Button>
       </div>
-      <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto]">
-        <Field>
-          <FieldLabel htmlFor="sources">Hitung dari rekening bank / jurnal</FieldLabel>
-          <MultiSelect id="sources" value={picked} onChange={setPicked} options={options} placeholder="Semua (ketik untuk mencari rekening)" />
+      <JournalFilterField filter={filter} report="Neraca">
+        <Field orientation="horizontal" className="w-auto">
+          <Checkbox id="details" checked={details} onCheckedChange={setDetails} />
+          <FieldLabel htmlFor="details">Tampilkan rincian akun</FieldLabel>
         </Field>
-        <div className="flex flex-wrap items-center gap-3">
-          <Field orientation="horizontal" className="w-auto">
-            <Checkbox id="details" checked={details} onCheckedChange={setDetails} />
-            <FieldLabel htmlFor="details">Tampilkan rincian akun</FieldLabel>
-          </Field>
-          {filtered && (
-            <Button variant="ghost" size="sm" onClick={() => setPicked([])}>
-              <XIcon />
-              Kembali ke semua
-            </Button>
-          )}
-        </div>
-      </div>
-      {filtered && <p className="rounded-lg bg-brand-soft px-3 py-2 text-sm text-brand">Neraca ini hanya dari: {pickedLabels.join(", ")}.</p>}
+      </JournalFilterField>
       {nr.missing > 0 && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
           {nr.missing} akun belum punya baris laporan dan tampil sendiri (mungkin di bagian yang salah). Atur di Daftar akun → Baris laporan.

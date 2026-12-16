@@ -31,3 +31,9 @@ export function downloadCsv(fileName: string, rows: (string | number | null | un
   a.remove()
   URL.revokeObjectURL(url)
 }
+
+/** Report amounts like the client's sheets: whole rupiah, "-" for zero, negatives in brackets. */
+export const formatReport = (n: number) => {
+  const r = Math.round(n)
+  return !r ? "-" : r < 0 ? `(${numberFormat.format(-r)})` : numberFormat.format(r)
+}

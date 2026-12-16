@@ -6,26 +6,9 @@ import type { ReportLine } from "@/lib/report-lines"
 
 /**
  * Neraca and Laba rugi from the ledger. Accounts roll up into their report line (Baris laporan, NR../LR..);
- * an account without one is shown on its own, marked, so nothing is left out. Neraca sections come from
- * the NR number (01–19 current assets, 20–49 fixed assets, 50–55 short-term liabilities, 56–59 long-term,
- * 60+ equity); Laba rugi sections from the account type.
+ * an account without one is shown on its own, marked, so nothing is left out. Both follow the client's
+ * sheets (NERACA, LAPORAN LABA RUGI); their blocks come from the NR / LR number.
  */
-
-export type StatementRow = {
-  key: string
-  label: string
-  /** Report line code, when the row is one. */
-  line?: string
-  accounts: string[]
-  /** One value per period. */
-  values: number[]
-  /** An account without a report line. */
-  missing?: boolean
-  /** Worked out (retained / current earnings), not an account balance. */
-  computed?: boolean
-}
-
-export type StatementSection = { key: string; label: string; rows: StatementRow[]; totals: number[] }
 
 const bsSection = (line: string | undefined, type: AccountType | null) => {
   const n = line?.startsWith("NR") ? Number(line.slice(2)) : NaN
@@ -35,54 +18,92 @@ const bsSection = (line: string | undefined, type: AccountType | null) => {
 
 const typeOf = (a: Account) => a.type ?? guessType(a.code)
 
-/** Rows of accounts grouped by report line, one value per period (`nets`), shown with `sign`. */
-function rowsOf(accounts: Account[], nets: Map<string, number>[], lineName: Map<string, string>, sign: number): StatementRow[] {
-  const groups = new Map<string, StatementRow>()
-  for (const a of accounts) {
-    const values = nets.map((n) => round2(sign * (n.get(a.code) ?? 0)))
-    if (values.every((v) => !v)) continue
-    const line = a.reportLine?.trim().toUpperCase()
-    const key = line || `acc:${a.code}`
-    const row = groups.get(key) ?? {
-      key,
-      label: line ? (lineName.get(line) ?? line) : `${a.code} ${a.nameId}`,
-      line: line || undefined,
-      accounts: [],
-      values: nets.map(() => 0),
-      missing: !line,
-    }
-    row.accounts.push(a.code)
-    row.values = row.values.map((v, i) => round2(v + values[i]))
-    groups.set(key, row)
-  }
-  return [...groups.values()].sort((x, y) => (x.line ?? `~${x.accounts[0]}`).localeCompare(y.line ?? `~${y.accounts[0]}`, undefined, { numeric: true }))
+/** One row of the LAPORAN LABA RUGI layout, one value per period. */
+export type LabaRugiItem = {
+  key: string
+  label: string
+  values: number[]
+  /** `result` = Laba kotor / Laba (rugi) sebelum pajak. */
+  kind: "heading" | "item" | "subtotal" | "result"
+  /** Report line codes of an item (lines with the same name show as one, e.g. LR01–LR05 Penjualan). */
+  lines: string[]
+  accounts: string[]
+  /** An account without an LR line, shown on its own. */
+  missing?: boolean
 }
 
-const total = (rows: StatementRow[], periods: number) => Array.from({ length: periods }, (_, i) => round2(rows.reduce((s, r) => s + r.values[i], 0)))
+type LrBlock = { key: string; heading: string; total: string; from: number; to: number; sign: 1 | -1; types: (AccountType | null)[] }
 
-const PNL_SECTIONS: { key: string; label: string; types: (AccountType | null)[]; sign: 1 | -1 }[] = [
-  { key: "revenue", label: "Pendapatan", types: ["revenue"], sign: -1 },
-  { key: "production", label: "Harga pokok penjualan & biaya produksi", types: ["production"], sign: 1 },
-  { key: "expense", label: "Beban usaha", types: ["expense"], sign: 1 },
-  { key: "otherIncome", label: "Pendapatan lain-lain", types: ["otherIncome"], sign: -1 },
-  { key: "otherExpense", label: "Beban lain-lain", types: ["otherExpense", null], sign: 1 },
+/**
+ * Blocks of the client's LAPORAN LABA RUGI by LR number. Pendapatan is shown credit-positive, everything
+ * else cost-positive (so in Penghasilan / beban lain-lain an income shows in brackets, like the sheet).
+ * Accounts without an LR line go to the block of their type.
+ */
+const LR_BLOCKS: LrBlock[] = [
+  { key: "revenue", heading: "Pendapatan", total: "Jumlah pendapatan", from: 0, to: 6, sign: -1, types: ["revenue"] },
+  { key: "cogs", heading: "Harga pokok penjualan", total: "Jumlah harga pokok penjualan", from: 6, to: 12, sign: 1, types: ["production"] },
+  { key: "selling", heading: "Beban penjualan", total: "Jumlah beban penjualan", from: 12, to: 30, sign: 1, types: [] },
+  { key: "admin", heading: "Beban administrasi dan umum", total: "Jumlah beban administrasi dan umum", from: 30, to: 70, sign: 1, types: ["expense"] },
+  { key: "other", heading: "Penghasilan / beban lain-lain", total: "Jumlah (penghasilan) beban lain-lain", from: 70, to: Infinity, sign: 1, types: ["otherIncome", "otherExpense", null] },
 ]
 
-/** Laba rugi for several periods at once, each [from, to). */
-export function profitLoss(journals: Journal[], accounts: Account[], lines: ReportLine[], periods: { from: string; to: string }[]) {
-  const lineName = new Map(lines.map((l) => [l.code, l.name]))
+/**
+ * Laba rugi in the client's LAPORAN LABA RUGI format for several periods at once (each [from, to)): every
+ * active LR line (zero ones too), a total per block, Laba kotor after HPP and Laba (rugi) sebelum pajak.
+ */
+export function labaRugi(journals: Journal[], accounts: Account[], lines: ReportLine[], periods: { from: string; to: string }[]) {
   const nets = periods.map((p) => netByAccount(journals, p.from, p.to))
-  const pnl = accounts.filter(isPnl)
-  const sections: StatementSection[] = PNL_SECTIONS.map((s) => {
-    const rows = rowsOf(pnl.filter((a) => s.types.includes(typeOf(a))), nets, lineName, s.sign)
-    return { key: s.key, label: s.label, rows, totals: total(rows, periods.length) }
-  })
-  const t = (key: string) => sections.find((s) => s.key === key)!.totals
-  const each = (f: (i: number) => number) => periods.map((_, i) => round2(f(i)))
-  const gross = each((i) => t("revenue")[i] - t("production")[i])
-  const operating = each((i) => gross[i] - t("expense")[i])
-  const net = each((i) => operating[i] + t("otherIncome")[i] - t("otherExpense")[i])
-  return { sections, gross, operating, net }
+  const zero = () => periods.map(() => 0)
+  const add = (x: number[], y: number[]) => x.map((v, i) => round2(v + y[i]))
+  const lrLines = new Map(lines.filter((l) => l.code.startsWith("LR")).map((l) => [l.code, l]))
+  const blockOfLine = (code: string) => LR_BLOCKS.find((b) => Number(code.slice(2)) >= b.from && Number(code.slice(2)) < b.to)!
+
+  const byLine = new Map<string, { values: number[]; accounts: string[] }>()
+  const missing: (LabaRugiItem & { block: string })[] = []
+  for (const a of accounts.filter(isPnl)) {
+    const raw = nets.map((n) => n.get(a.code) ?? 0)
+    const line = a.reportLine?.trim().toUpperCase()
+    if (line?.startsWith("LR")) {
+      const g = byLine.get(line) ?? { values: zero(), accounts: [] }
+      g.values = add(g.values, raw)
+      if (raw.some(Boolean) || a.active) g.accounts.push(a.code)
+      byLine.set(line, g)
+    } else if (raw.some(Boolean)) {
+      const block = LR_BLOCKS.find((b) => b.types.includes(typeOf(a))) ?? LR_BLOCKS[LR_BLOCKS.length - 1]
+      const values = raw.map((v) => round2(block.sign * v))
+      missing.push({ key: `acc:${a.code}`, label: `${a.code} ${a.nameId}`, values, kind: "item", lines: [], accounts: [a.code], missing: true, block: block.key })
+    }
+  }
+  const codes = [...new Set([...lrLines.keys(), ...byLine.keys()])]
+    .filter((c) => lrLines.get(c)?.active !== false || byLine.get(c)?.values.some(Boolean))
+    .sort((x, y) => x.localeCompare(y, undefined, { numeric: true }))
+
+  const items: LabaRugiItem[] = []
+  const totals: Record<string, number[]> = {}
+  for (const b of LR_BLOCKS) {
+    items.push({ key: `h:${b.key}`, label: b.heading, values: zero(), kind: "heading", lines: [], accounts: [] })
+    // Lines with the same name (LR01–LR05 Penjualan) show as one row.
+    const rows = new Map<string, LabaRugiItem>()
+    for (const c of codes.filter((c) => blockOfLine(c) === b)) {
+      const name = lrLines.get(c)?.name || c
+      const g = byLine.get(c)
+      const row = rows.get(name.toLowerCase()) ?? { key: c, label: name, values: zero(), kind: "item" as const, lines: [], accounts: [] }
+      row.lines.push(c)
+      row.accounts.push(...(g?.accounts ?? []))
+      row.values = add(row.values, (g?.values ?? zero()).map((v) => round2(b.sign * v)))
+      rows.set(name.toLowerCase(), row)
+    }
+    const own = [...rows.values(), ...missing.filter((m) => m.block === b.key)]
+    totals[b.key] = own.reduce((s, i) => add(s, i.values), zero())
+    items.push(...own, { key: `t:${b.key}`, label: b.total, values: totals[b.key], kind: "subtotal", lines: [], accounts: [] })
+    if (b.key === "cogs") {
+      totals.gross = totals.revenue.map((v, i) => round2(v - totals.cogs[i]))
+      items.push({ key: "gross", label: "Laba kotor", values: totals.gross, kind: "result", lines: [], accounts: [] })
+    }
+  }
+  const net = totals.gross.map((v, i) => round2(v - totals.selling[i] - totals.admin[i] - totals.other[i]))
+  items.push({ key: "net", label: "Laba (rugi) sebelum pajak", values: net, kind: "result", lines: [], accounts: [] })
+  return { items, net, missing: missing.length }
 }
 
 /** One row of the NERACA layout (the client's two-column sheet). */
