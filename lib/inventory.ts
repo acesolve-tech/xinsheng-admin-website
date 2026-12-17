@@ -1,6 +1,7 @@
 import { auth } from "@/lib/firebase"
 import { transaction, type Writer } from "@/lib/db"
 import { formatNumber } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 /**
  * Inventory: items in `inventoryItems/{auto id}` with their live `stock`, and every change of it in
@@ -118,10 +119,10 @@ export function nextCode(codes: (string | undefined)[]) {
 
 /** Reserves `code` for `item` (releasing `previous`); fails when another item has it. */
 export async function claimCode(w: Writer, code: string, item: string, previous?: string) {
-  if (!ITEM_CODE.test(code)) throw new Error(`Kode "${code}" hanya boleh huruf, angka, titik, garis bawah dan strip.`)
+  if (!ITEM_CODE.test(code)) throw new Error(t("Kode \"{code}\" hanya boleh huruf, angka, titik, garis bawah dan strip.", { code }))
   if (code === previous) return
   const taken = await w.get<{ item: string }>(INVENTORY_CODES, code)
-  if (taken && taken.item !== item) throw new Error(`Kode ${code} sudah dipakai bahan baku lain.`)
+  if (taken && taken.item !== item) throw new Error(t("Kode {code} sudah dipakai bahan baku lain.", { code }))
   await w.set(INVENTORY_CODES, code, { item }, { silent: true })
   if (previous) await w.remove(INVENTORY_CODES, previous, { silent: true })
 }
@@ -146,7 +147,7 @@ export function addItem(input: ItemInput, opening: { qty: number; date: string; 
 export function updateItem(id: string, input: ItemInput & { active: boolean }) {
   return transaction(async (w) => {
     const item = await w.get<InventoryItem>(INVENTORY_ITEMS, id)
-    if (!item) throw new Error("Bahan baku tidak ditemukan.")
+    if (!item) throw new Error(t("Bahan baku tidak ditemukan."))
     const data = clean(input)
     await claimCode(w, data.code, id, item.code)
     await w.update(INVENTORY_ITEMS, id, { ...data, active: input.active })
@@ -156,8 +157,8 @@ export function updateItem(id: string, input: ItemInput & { active: boolean }) {
 /** Saves several items' in/out at once (all or nothing). Returns how many movements were saved. */
 export function saveMovements(entries: MovementInput[], meta: { date: string; note: string }) {
   const rows = entries.filter((e) => e.in > 0 || e.out > 0)
-  if (!rows.length) throw new Error("Isi jumlah masuk atau keluar dulu.")
-  if (rows.length > MAX_PER_SAVE) throw new Error(`Maksimal ${MAX_PER_SAVE} bahan baku sekali simpan.`)
+  if (!rows.length) throw new Error(t("Isi jumlah masuk atau keluar dulu."))
+  if (rows.length > MAX_PER_SAVE) throw new Error(t("Maksimal {n} bahan baku sekali simpan.", { n: MAX_PER_SAVE }))
   return transaction(async (w) => {
     const batch = w.newId(INVENTORY_MOVEMENTS)
     for (const e of rows) await move(w, e, { ...meta, batch })
@@ -167,7 +168,7 @@ export function saveMovements(entries: MovementInput[], meta: { date: string; no
 
 const clean = (input: ItemInput) => {
   const code = cleanCode(input.code)
-  if (!code) throw new Error("Kode bahan baku wajib diisi.")
+  if (!code) throw new Error(t("Kode bahan baku wajib diisi."))
   const extra = {
     ...(input.condition !== undefined && { condition: input.condition }),
     ...(input.cleanTo !== undefined && { cleanTo: input.condition === "dirty" ? input.cleanTo : "" }),
@@ -190,12 +191,12 @@ export type MoveMeta = {
 
 /** Returns the item as it was before the movement. */
 export async function move(w: Writer, e: MovementInput, meta: MoveMeta) {
-  if (e.in < 0 || e.out < 0) throw new Error("Jumlah tidak boleh minus.")
+  if (e.in < 0 || e.out < 0) throw new Error(t("Jumlah tidak boleh minus."))
   const item = await w.get<InventoryItem>(INVENTORY_ITEMS, e.item)
-  if (!item) throw new Error("Bahan baku tidak ditemukan.")
-  if (!item.active) throw new Error(`${item.name} tidak aktif.`)
+  if (!item) throw new Error(t("Bahan baku tidak ditemukan."))
+  if (!item.active) throw new Error(t("{name} tidak aktif.", { name: item.name }))
   const stock = round3(item.stock + e.in - e.out)
-  if (stock < 0) throw new Error(`Stok ${item.name} tidak cukup: ada ${formatNumber(item.stock)} ${item.unit}, keluar ${formatNumber(e.out)} ${item.unit}.`)
+  if (stock < 0) throw new Error(t("Stok {name} tidak cukup: ada {stock} {unit}, keluar {out} {unit}.", { name: item.name, stock: formatNumber(item.stock), out: formatNumber(e.out), unit: item.unit }))
   const user = auth.currentUser!
   const movement: Omit<InventoryMovement, "id"> = {
     item: e.item,

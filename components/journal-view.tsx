@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { SOURCE_LABELS, type Journal } from "@/lib/journal"
+import { t } from "@/lib/i18n"
 import { formatDay, formatNumber } from "@/lib/utils"
 
 /**
@@ -26,11 +27,11 @@ export function JournalView({
   onCancel?: (j: Journal) => void
   plain?: boolean
 }) {
-  if (!journal) return <p className="text-sm text-muted-foreground">Memuat jurnal…</p>
+  if (!journal) return <p className="text-sm text-muted-foreground">{t("Memuat jurnal…")}</p>
   const title = (
     <>
-      Jurnal {journal.number}
-      <Badge variant="brand">{SOURCE_LABELS[journal.source.kind]}</Badge>
+      {t("Jurnal {number}", { number: journal.number })}
+      <Badge variant="brand">{t(SOURCE_LABELS[journal.source.kind])}</Badge>
     </>
   )
   const subtitle = `${formatDay(journal.date)} · ${journal.description}`
@@ -51,10 +52,10 @@ export function JournalView({
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Akun</TableHead>
-              <TableHead>Keterangan</TableHead>
-              <TableHead className="text-right">Debit</TableHead>
-              <TableHead className="text-right">Kredit</TableHead>
+              <TableHead>{t("Akun")}</TableHead>
+              <TableHead>{t("Keterangan")}</TableHead>
+              <TableHead className="text-right">{t("Debit")}</TableHead>
+              <TableHead className="text-right">{t("Kredit")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -69,7 +70,7 @@ export function JournalView({
           </TableBody>
           <TableFooter>
             <TableRow className="bg-brand-soft/60 text-brand">
-              <TableCell colSpan={2}>Total</TableCell>
+              <TableCell colSpan={2}>{t("Total")}</TableCell>
               <TableCell className="text-right tabular-nums">{formatNumber(journal.total)}</TableCell>
               <TableCell className="text-right tabular-nums">{formatNumber(journal.total)}</TableCell>
             </TableRow>
@@ -80,7 +81,7 @@ export function JournalView({
         <div className="flex justify-end">
           <Button variant="outline" onClick={() => onCancel(journal)} disabled={busy}>
             <Undo2Icon />
-            Batalkan jurnal
+            {t("Batalkan jurnal")}
           </Button>
         </div>
       )}

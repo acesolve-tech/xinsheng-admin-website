@@ -1,6 +1,7 @@
 import type { StockLine } from "@/lib/account-links"
 import { ACCOUNTS, type Account } from "@/lib/accounts"
 import { addRecord, transaction, type Writer } from "@/lib/db"
+import { t } from "@/lib/i18n"
 
 /**
  * Buku bank: money in and out of the company's own bank accounts, typed or imported from the client's
@@ -52,7 +53,7 @@ export type BankTransaction = {
 export type NewBankRow = Omit<BankTransaction, "id" | "bank" | "number" | "journal" | "stock">
 
 const locked = (row: BankTransaction) => {
-  if (row.journal) throw new Error(`${row.number} sudah dijurnal. Batalkan jurnalnya dulu di Jurnal buku bank.`)
+  if (row.journal) throw new Error(t("{number} sudah dijurnal. Batalkan jurnalnya dulu di Jurnal buku bank.", { number: row.number }))
 }
 
 /** BBK.26.01.0001, sometimes with a letter as the client writes it (BBK.26.06.0019A). */
@@ -81,8 +82,8 @@ async function claimNumber(w: Writer, bank: string, number: string) {
 
 async function ensureBank(w: Writer, id: string) {
   const bank = await w.get<Bank>(BANKS, id)
-  if (!bank) throw new Error("Rekening bank tidak ditemukan.")
-  if (!bank.active) throw new Error(`Bank ${bank.name} tidak aktif.`)
+  if (!bank) throw new Error(t("Rekening bank tidak ditemukan."))
+  if (!bank.active) throw new Error(t("Bank {name} tidak aktif.", { name: bank.name }))
   return bank
 }
 
@@ -92,7 +93,7 @@ export function addBank(bank: Omit<Bank, "id">) {
 
 /** Typed on the page; gets the next BBM/BBK number. Returns the number. */
 export function saveBankRow(bank: string, row: Pick<BankTransaction, "date" | "name" | "description" | "amount">) {
-  if (!row.amount) throw new Error("Jumlah tidak boleh 0.")
+  if (!row.amount) throw new Error(t("Jumlah tidak boleh 0."))
   return transaction(async (w) => {
     await ensureBank(w, bank)
     const number = await nextNumber(w, bank, row.amount > 0 ? "BBM" : "BBK", row.date)
@@ -112,8 +113,8 @@ export function saveBankRows(bank: string, groups: { number: string; rows: NewBa
   return transaction(async (w) => {
     const own = (await ensureBank(w, bank)).accountCode
     for (const code of new Set(groups.flatMap((g) => g.rows.map((r) => r.contra ?? "")).filter(Boolean))) {
-      if (!(await w.get<Account>(ACCOUNTS, code))?.active) throw new Error(`Akun lawan ${code} tidak ada atau tidak aktif di Daftar akun.`)
-      if (code === own) throw new Error(`Akun lawan ${code} adalah akun bank ini sendiri.`)
+      if (!(await w.get<Account>(ACCOUNTS, code))?.active) throw new Error(t("Akun lawan {code} tidak ada atau tidak aktif di Daftar akun.", { code }))
+      if (code === own) throw new Error(t("Akun lawan {code} adalah akun bank ini sendiri.", { code }))
     }
     let saved = 0
     for (const g of groups) {
@@ -134,10 +135,10 @@ export type BankRowPatch = Partial<Pick<BankTransaction, "date" | "name" | "desc
 
 /** Edits a row (its number stays). */
 export function updateBankRow(id: string, patch: BankRowPatch) {
-  if (patch.amount !== undefined && !patch.amount) throw new Error("Jumlah tidak boleh 0.")
+  if (patch.amount !== undefined && !patch.amount) throw new Error(t("Jumlah tidak boleh 0."))
   return transaction(async (w) => {
     const row = await w.get<BankTransaction>(BANK_TRANSACTIONS, id)
-    if (!row) throw new Error("Baris buku bank tidak ditemukan.")
+    if (!row) throw new Error(t("Baris buku bank tidak ditemukan."))
     locked(row)
     await w.update(BANK_TRANSACTIONS, id, patch)
     return row.number
@@ -147,7 +148,7 @@ export function updateBankRow(id: string, patch: BankRowPatch) {
 export function deleteBankRow(id: string) {
   return transaction(async (w) => {
     const row = await w.get<BankTransaction>(BANK_TRANSACTIONS, id)
-    if (!row) throw new Error("Baris buku bank tidak ditemukan.")
+    if (!row) throw new Error(t("Baris buku bank tidak ditemukan."))
     locked(row)
     await w.remove(BANK_TRANSACTIONS, id)
     return row.number

@@ -2,6 +2,7 @@ import { LINKS, checkStockLines, type StockLine } from "@/lib/account-links"
 import { ACCOUNTS, type Account, type AccountLink } from "@/lib/accounts"
 import { BANKS, BANK_TRANSACTIONS, round2, type Bank, type BankTransaction } from "@/lib/bank-book"
 import { transaction, type Writer } from "@/lib/db"
+import { t } from "@/lib/i18n"
 
 /**
  * Journals: `journals/{id}`, each balanced (debits = credits), from four sources (`source.kind`):
@@ -71,13 +72,13 @@ export function vouchersOf(rows: BankTransaction[]): Voucher[] {
 /** Link of each account code (null = not connected). */
 export type LinkOf = (account: string) => AccountLink | null | undefined
 
-/** Why the voucher can't be journaled yet, or null when it can. */
+/** Why the voucher can't be journaled yet (in the UI language), or null when it can. */
 export function voucherProblem(v: Voucher, bankAccount: string | undefined, linkOf: LinkOf) {
-  if (v.rows.some((r) => r.journal)) return "Sudah dijurnal"
-  if (!bankAccount) return "Rekening belum dihubungkan ke akun"
+  if (v.rows.some((r) => r.journal)) return t("Sudah dijurnal")
+  if (!bankAccount) return t("Rekening belum dihubungkan ke akun")
   const missing = v.rows.filter((r) => !r.contra).length
-  if (missing) return `${missing} baris belum ada akun lawan`
-  if (v.rows.some((r) => r.contra === bankAccount)) return "Akun lawan sama dengan akun bank ini"
+  if (missing) return t("{n} baris belum ada akun lawan", { n: missing })
+  if (v.rows.some((r) => r.contra === bankAccount)) return t("Akun lawan sama dengan akun bank ini")
   for (const r of v.rows) {
     const link = linkOf(r.contra!)
     const problem = link && LINKS[link].problem(r)
@@ -107,11 +108,11 @@ export function linesOf(rows: BankTransaction[], bankAccount: string): JournalLi
 export function setContra(rowIds: string[], account: string) {
   return transaction(async (w) => {
     const a = account ? await w.get<Account>(ACCOUNTS, account) : undefined
-    if (account && !a?.active) throw new Error(`Akun ${account} tidak ada atau tidak aktif.`)
+    if (account && !a?.active) throw new Error(t("Akun {code} tidak ada atau tidak aktif.", { code: account }))
     for (const id of rowIds) {
       const row = await w.get<BankTransaction>(BANK_TRANSACTIONS, id)
-      if (!row) throw new Error("Baris buku bank tidak ditemukan.")
-      if (row.journal) throw new Error(`${row.number} sudah dijurnal; batalkan jurnalnya dulu.`)
+      if (!row) throw new Error(t("Baris buku bank tidak ditemukan."))
+      if (row.journal) throw new Error(t("{number} sudah dijurnal; batalkan jurnalnya dulu.", { number: row.number }))
       await w.update(BANK_TRANSACTIONS, id, { contra: account, ...(a?.link !== "inventory" && row.stock?.length && { stock: [] }) })
     }
     return rowIds.length
@@ -122,10 +123,10 @@ export function setContra(rowIds: string[], account: string) {
 export function setRowStock(rowId: string, lines: StockLine[]) {
   return transaction(async (w) => {
     const row = await w.get<BankTransaction>(BANK_TRANSACTIONS, rowId)
-    if (!row) throw new Error("Baris buku bank tidak ditemukan.")
-    if (row.journal) throw new Error(`${row.number} sudah dijurnal; batalkan jurnalnya dulu.`)
+    if (!row) throw new Error(t("Baris buku bank tidak ditemukan."))
+    if (row.journal) throw new Error(t("{number} sudah dijurnal; batalkan jurnalnya dulu.", { number: row.number }))
     const a = row.contra ? await w.get<Account>(ACCOUNTS, row.contra) : undefined
-    if (a?.link !== "inventory") throw new Error("Akun lawan baris ini tidak terhubung ke inventory.")
+    if (a?.link !== "inventory") throw new Error(t("Akun lawan baris ini tidak terhubung ke inventory."))
     const stock = await checkStockLines(w, lines, row.amount, row.contra!)
     await w.update(BANK_TRANSACTIONS, rowId, { stock })
     return stock.length
@@ -136,18 +137,18 @@ export function setRowStock(rowId: string, lines: StockLine[]) {
 export function journalVouchers(bankId: string, vouchers: { number: string; rowIds: string[] }[]) {
   return transaction(async (w) => {
     const bank = await w.get<Bank>(BANKS, bankId)
-    if (!bank?.accountCode) throw new Error("Hubungkan rekening bank ke akunnya dulu.")
+    if (!bank?.accountCode) throw new Error(t("Hubungkan rekening bank ke akunnya dulu."))
     for (const v of vouchers) {
       const rows: BankTransaction[] = []
       for (const id of v.rowIds) {
         const row = await w.get<BankTransaction>(BANK_TRANSACTIONS, id)
-        if (!row) throw new Error(`Baris ${v.number} tidak ditemukan.`)
+        if (!row) throw new Error(t("Baris {number} tidak ditemukan.", { number: v.number }))
         rows.push({ ...row, id })
       }
       const accounts = new Map<string, Account>()
       for (const code of new Set(rows.map((r) => r.contra).filter((c): c is string => !!c))) {
         const a = await w.get<Account>(ACCOUNTS, code)
-        if (!a?.active) throw new Error(`${v.number}: akun ${code} tidak ada atau tidak aktif.`)
+        if (!a?.active) throw new Error(t("{number}: akun {code} tidak ada atau tidak aktif.", { number: v.number, code }))
         accounts.set(code, a)
       }
       const linkOf: LinkOf = (code) => accounts.get(code)?.link
@@ -156,7 +157,7 @@ export function journalVouchers(bankId: string, vouchers: { number: string; rowI
 
       const lines = linesOf(rows, bank.accountCode)
       const total = round2(lines.reduce((s, l) => s + l.debit, 0))
-      if (total !== round2(lines.reduce((s, l) => s + l.credit, 0))) throw new Error(`${v.number}: jurnal tidak seimbang.`)
+      if (total !== round2(lines.reduce((s, l) => s + l.credit, 0))) throw new Error(t("{number}: jurnal tidak seimbang.", { number: v.number }))
       const id = w.newId(JOURNALS)
       const journal: Omit<Journal, "id"> = {
         date: rows.map((r) => r.date).sort()[0],
@@ -191,11 +192,11 @@ export function journalVouchers(bankId: string, vouchers: { number: string; rowI
 export function cancelJournal(id: string) {
   return transaction(async (w) => {
     const journal = await w.get<Journal>(JOURNALS, id)
-    if (!journal) throw new Error("Jurnal tidak ditemukan.")
+    if (!journal) throw new Error(t("Jurnal tidak ditemukan."))
     if (journal.source.kind === "cogs") {
       const [y, m] = journal.source.month.split("-").map(Number)
       const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`
-      if (await w.get(JOURNALS, `HPP-${next}`)) throw new Error(`Batalkan dulu HPP ${next}.`)
+      if (await w.get(JOURNALS, `HPP-${next}`)) throw new Error(t("Batalkan dulu HPP {month}.", { month: next }))
     }
     const rows = journal.source.kind === "bank" ? journal.source.rows : []
     for (const rowId of rows) {
@@ -221,16 +222,16 @@ async function checkLines(w: Writer, input: LineInput[], allowStock: boolean) {
   const lines: JournalLine[] = input
     .filter((l) => l.account && ((l.debit ?? 0) > 0 || (l.credit ?? 0) > 0))
     .map((l) => ({ account: l.account, description: l.description.trim(), debit: round2(l.debit ?? 0), credit: round2(l.credit ?? 0) }))
-  if (lines.length < 2) throw new Error("Jurnal perlu minimal dua baris berisi.")
+  if (lines.length < 2) throw new Error(t("Jurnal perlu minimal dua baris berisi."))
   for (const l of lines) {
-    if (l.debit && l.credit) throw new Error(`Akun ${l.account}: isi debit atau kredit, jangan keduanya.`)
+    if (l.debit && l.credit) throw new Error(t("Akun {code}: isi debit atau kredit, jangan keduanya.", { code: l.account }))
     const a = await w.get<Account>(ACCOUNTS, l.account)
-    if (!a?.active) throw new Error(`Akun ${l.account} tidak ada atau tidak aktif.`)
-    if (a.link && !allowStock) throw new Error(`Akun ${l.account} terhubung ke inventory; nilainya berubah lewat Jurnal buku bank, Saldo awal dan HPP bulanan.`)
+    if (!a?.active) throw new Error(t("Akun {code} tidak ada atau tidak aktif.", { code: l.account }))
+    if (a.link && !allowStock) throw new Error(t("Akun {code} terhubung ke inventory; nilainya berubah lewat Jurnal buku bank, Saldo awal dan HPP bulanan.", { code: l.account }))
   }
   const total = round2(lines.reduce((s, l) => s + l.debit, 0))
   const credit = round2(lines.reduce((s, l) => s + l.credit, 0))
-  if (total !== credit) throw new Error(`Jurnal tidak seimbang: debit ${total.toLocaleString("id-ID")} ≠ kredit ${credit.toLocaleString("id-ID")}.`)
+  if (total !== credit) throw new Error(t("Jurnal tidak seimbang: debit {debit} ≠ kredit {credit}.", { debit: total.toLocaleString("id-ID"), credit: credit.toLocaleString("id-ID") }))
   return { lines, total, accounts: [...new Set(lines.map((l) => l.account))] }
 }
 

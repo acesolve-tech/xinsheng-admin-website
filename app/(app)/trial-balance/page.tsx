@@ -10,6 +10,7 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { useLedger } from "@/hooks/use-ledger"
 import type { Account } from "@/lib/accounts"
 import { round2 } from "@/lib/bank-book"
+import { t } from "@/lib/i18n"
 import { netByAccount, nextMonth } from "@/lib/ledger"
 import { cn, formatNumber, today } from "@/lib/utils"
 
@@ -46,7 +47,7 @@ export default function TrialBalancePage() {
     if (!ledger.byCode.has(code)) {
       const opening = before.get(code) ?? 0
       const m = moves.get(code) ?? { debit: 0, credit: 0 }
-      rows.push({ id: code, label: `${code} · tidak ada di Daftar akun`, opening, ...m, closing: round2(opening + m.debit - m.credit) })
+      rows.push({ id: code, label: `${code} · ${t("tidak ada di Daftar akun")}`, opening, ...m, closing: round2(opening + m.debit - m.credit) })
     }
   const sum = (f: (r: Row) => number) => round2(rows.reduce((s, r) => s + f(r), 0))
   const totals = {
@@ -61,15 +62,15 @@ export default function TrialBalancePage() {
 
   const columns: Column<Row>[] = [
     {
-      header: "Akun",
+      header: t("Akun"),
       cell: (r) => (r.total ? <span className="font-medium">{r.label}</span> : <Link className="hover:underline" href={`/ledger?account=${r.id}`}>{r.label}</Link>),
     },
-    { header: "Awal debit", cell: (r) => money(r.total ? totals.openDebit : Math.max(r.opening, 0)), className: "text-right tabular-nums" },
-    { header: "Awal kredit", cell: (r) => money(r.total ? totals.openCredit : Math.max(-r.opening, 0)), className: "text-right tabular-nums" },
-    { header: "Mutasi debit", cell: (r) => money(r.debit), className: "text-right tabular-nums" },
-    { header: "Mutasi kredit", cell: (r) => money(r.credit), className: "text-right tabular-nums" },
-    { header: "Akhir debit", cell: (r) => money(r.total ? totals.closeDebit : Math.max(r.closing, 0)), className: "text-right font-medium tabular-nums" },
-    { header: "Akhir kredit", cell: (r) => money(r.total ? totals.closeCredit : Math.max(-r.closing, 0)), className: "text-right font-medium tabular-nums" },
+    { header: t("Awal debit"), cell: (r) => money(r.total ? totals.openDebit : Math.max(r.opening, 0)), className: "text-right tabular-nums" },
+    { header: t("Awal kredit"), cell: (r) => money(r.total ? totals.openCredit : Math.max(-r.opening, 0)), className: "text-right tabular-nums" },
+    { header: t("Mutasi debit"), cell: (r) => money(r.debit), className: "text-right tabular-nums" },
+    { header: t("Mutasi kredit"), cell: (r) => money(r.credit), className: "text-right tabular-nums" },
+    { header: t("Akhir debit"), cell: (r) => money(r.total ? totals.closeDebit : Math.max(r.closing, 0)), className: "text-right font-medium tabular-nums" },
+    { header: t("Akhir kredit"), cell: (r) => money(r.total ? totals.closeCredit : Math.max(-r.closing, 0)), className: "text-right font-medium tabular-nums" },
   ]
 
   return (
@@ -78,20 +79,20 @@ export default function TrialBalancePage() {
         <MonthPicker month={month} onChange={setMonth} />
         <Field orientation="horizontal" className="w-auto">
           <Checkbox id="all" checked={all} onCheckedChange={setAll} />
-          <FieldLabel htmlFor="all">Tampilkan akun tanpa saldo</FieldLabel>
+          <FieldLabel htmlFor="all">{t("Tampilkan akun tanpa saldo")}</FieldLabel>
         </Field>
         {!ledger.loading && (
           <span className={cn("text-sm font-medium", balanced ? "text-success" : "text-destructive")}>
-            {balanced ? "Seimbang: debit = kredit" : "Tidak seimbang: periksa jurnal"}
+            {balanced ? t("Seimbang: debit = kredit") : t("Tidak seimbang: periksa jurnal")}
           </span>
         )}
       </div>
       <DataTable
         columns={columns}
-        data={[...rows, { id: "total", label: "Total", opening: 0, debit: totals.debit, credit: totals.credit, closing: 0, total: true }]}
+        data={[...rows, { id: "total", label: t("Total"), opening: 0, debit: totals.debit, credit: totals.credit, closing: 0, total: true }]}
         loading={ledger.loading}
         error={ledger.error}
-        empty="Belum ada jurnal."
+        empty={t("Belum ada jurnal.")}
         rowClassName={(r) => (r.total ? "bg-brand-soft/60 font-medium text-brand" : undefined)}
       />
     </div>

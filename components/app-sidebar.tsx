@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ArrowLeftRightIcon, BookCheckIcon, BookOpenIcon, BookTextIcon, Building2Icon, CoinsIcon, FactoryIcon, FlagIcon, FlameIcon, FlaskConicalIcon, Grid3x3Icon, HistoryIcon, LandmarkIcon, LayersIcon, ListChecksIcon, ListTreeIcon, LogOutIcon, NotebookPenIcon, PackageCheckIcon, PackageIcon, ScaleIcon, TrendingUpIcon, UsersIcon, type LucideIcon } from "lucide-react";
 
 import { roleLabel, useAuth } from "@/components/auth-provider";
+import { LanguageSwitch } from "@/components/language-provider";
 import { Logo } from "@/components/logo";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -22,11 +23,13 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { signOutAndClear } from "@/lib/firebase";
+import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 type NavLink = { title: string; url: string; icon: LucideIcon };
 
-/** Add new pages here, under a section. The header title also comes from this list. */
+/** Add new pages here, under a section. The header title also comes from this list.
+ * Labels stay Indonesian here (they are the lib/i18n keys) and are translated where shown. */
 export const nav: { label: string; items: NavLink[] }[] = [
   {
     label: "Keuangan",
@@ -72,8 +75,10 @@ export const nav: { label: string; items: NavLink[] }[] = [
   },
 ];
 
-export const pageTitle = (pathname: string) =>
-  nav.flatMap((s) => s.items).find((i) => i.url === pathname)?.title;
+export const pageTitle = (pathname: string) => {
+  const title = nav.flatMap((s) => s.items).find((i) => i.url === pathname)?.title;
+  return title && t(title);
+};
 
 // Styles from @shadcn-space/sidebar-01.
 const itemClass =
@@ -106,9 +111,9 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
           <ScrollArea className="h-full">
             <div className="px-4 pb-10">
               {nav.map((section) => (
-                <SidebarGroup key={section.label} className="p-0 pt-5 first:pt-0">
+                <SidebarGroup key={t(section.label)} className="p-0 pt-5 first:pt-0">
                   <SidebarGroupLabel className="p-0 text-xs font-semibold tracking-wide text-brand uppercase">
-                    {section.label}
+                    {t(section.label)}
                   </SidebarGroupLabel>
                   <SidebarMenu>
                     {section.items.map((item) => {
@@ -121,7 +126,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                             render={<Link href={item.url} onClick={close} />}
                           >
                             <item.icon />
-                            {item.title}
+                            {t(item.title)}
                           </SidebarMenuButton>
                         </SidebarMenuItem>
                       );
@@ -129,6 +134,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
                   </SidebarMenu>
                 </SidebarGroup>
               ))}
+              <LanguageSwitch className="pt-6" />
             </div>
           </ScrollArea>
         </SidebarContent>
@@ -139,7 +145,7 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
             {user?.email}
           </p>
           <p className="truncate text-xs text-muted-foreground">
-            {roleLabel(role)}
+            {t(roleLabel(role))}
           </p>
         </div>
         <Button
@@ -147,8 +153,8 @@ export function AppSidebar(props: React.ComponentProps<typeof Sidebar>) {
           size="icon"
           className="shrink-0 scale-90 text-muted-foreground cursor-pointer hover:bg-destructive/10 hover:text-destructive"
           onClick={() => signOutAndClear().catch((err) => toast.error(err.message))}
-          aria-label="Keluar"
-          title="Keluar"
+          aria-label={t("akun::Keluar")}
+          title={t("akun::Keluar")}
         >
           <LogOutIcon className="size-4" />
         </Button>

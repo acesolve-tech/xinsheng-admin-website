@@ -24,6 +24,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
+import { t } from "@/lib/i18n"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -196,8 +197,8 @@ function Sidebar({
           side={side}
         >
           <SheetHeader className="sr-only">
-            <SheetTitle>Menu</SheetTitle>
-            <SheetDescription>Menu navigasi.</SheetDescription>
+            <SheetTitle>{t("Menu")}</SheetTitle>
+            <SheetDescription>{t("Menu navigasi.")}</SheetDescription>
           </SheetHeader>
           <div className="flex h-full w-full flex-col">{children}</div>
         </SheetContent>
@@ -272,7 +273,7 @@ function SidebarTrigger({
       {...props}
     >
       <PanelLeftIcon />
-      <span className="sr-only">Buka/tutup sidebar</span>
+      <span className="sr-only">{t("Buka/tutup sidebar")}</span>
     </Button>
   )
 }
@@ -284,7 +285,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {
     <button
       data-sidebar="rail"
       data-slot="sidebar-rail"
-      aria-label="Buka/tutup sidebar"
+      aria-label={t("Buka/tutup sidebar")}
       tabIndex={-1}
       onClick={toggleSidebar}
       title="Buka/tutup sidebar"

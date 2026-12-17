@@ -2,6 +2,7 @@ import { guessType, type Account, type AccountType } from "@/lib/accounts"
 import { round2 } from "@/lib/bank-book"
 import type { Journal } from "@/lib/journal"
 import { isPnl, netByAccount } from "@/lib/ledger"
+import { t } from "@/lib/i18n"
 import type { ReportLine } from "@/lib/report-lines"
 
 /**
@@ -17,6 +18,13 @@ const bsSection = (line: string | undefined, type: AccountType | null) => {
 }
 
 const typeOf = (a: Account) => a.type ?? guessType(a.code)
+
+/**
+ * A row's label on screen: the fixed headings / totals / worked-out rows are translated (lib/i18n); report
+ * line and account names are data and stay as typed. CSV and PDF exports use `label` (Indonesian) as is.
+ */
+export const shownLabel = (i: Pick<LabaRugiItem | NeracaItem, "kind" | "key" | "label">) =>
+  i.kind !== "item" || i.key === "prior" || i.key === "current" ? t(i.label) : i.label
 
 /** One row of the LAPORAN LABA RUGI layout, one value per period. */
 export type LabaRugiItem = {

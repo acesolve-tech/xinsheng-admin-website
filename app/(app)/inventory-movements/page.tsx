@@ -21,9 +21,11 @@ import { SHIFT_OPTIONS, exportRows, monthRange } from "@/lib/production"
 import { CLOTH_GRADES, LAMINASI_ISSUES, LOOM_DEPARTMENT, ROLLS, type ClothGrade, type Roll } from "@/lib/rolls"
 import { TRUCKS } from "@/lib/truck"
 import { formatDay, formatNumber, today } from "@/lib/utils"
+import { dateLocale, t } from "@/lib/i18n"
 
-const timeFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "short", timeStyle: "short" })
-const savedTime = (iso?: string) => (iso ? timeFormat.format(new Date(iso)) : "")
+/** Save time in the UI language's date format (Excel exports pass "id-ID"). */
+const savedTime = (iso?: string, locale = dateLocale()) =>
+  iso ? new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(iso)) : ""
 
 const STOCK_TYPES = [
   { value: "raw", label: "Bahan baku", icon: PackageIcon },
@@ -73,15 +75,14 @@ export default function InventoryMovementsPage() {
 function History() {
   const router = useRouter()
   const params = useSearchParams()
-  const type = (STOCK_TYPES.find((t) => t.value === params.get("type"))?.value ?? "raw") as StockType
+  const type = (STOCK_TYPES.find((x) => x.value === params.get("type"))?.value ?? "raw") as StockType
   const [month, setMonth] = useState(() => today().slice(0, 7))
   return (
     <div className="flex flex-col gap-4">
-      <TabBar tabs={[...STOCK_TYPES]} value={type} onChange={(t) => router.replace(t === "raw" ? "/inventory-movements" : `/inventory-movements?type=${t}`)} />
+      <TabBar tabs={STOCK_TYPES.map((x) => ({ ...x, label: t(x.label) }))} value={type} onChange={(v) => router.replace(v === "raw" ? "/inventory-movements" : `/inventory-movements?type=${v}`)} />
       {type === "loom" ? <LoomHistory month={month} setMonth={setMonth} /> : type === "finished" ? <FinishedHistory month={month} setMonth={setMonth} /> : <RawHistory month={month} setMonth={setMonth} itemId={params.get("item") ?? ""} />}
       <p className="text-xs text-muted-foreground">
-        Pergerakan tidak bisa diubah atau dihapus. Kalau salah input, catat pergerakan kebalikannya (koreksi) dengan keterangan. Setiap perubahan juga tercatat di Riwayat
-        perubahan.
+        {t("Pergerakan tidak bisa diubah atau dihapus. Kalau salah input, catat pergerakan kebalikannya (koreksi) dengan keterangan. Setiap perubahan juga tercatat di Riwayat perubahan.")}
       </p>
     </div>
   )
@@ -122,18 +123,18 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
     let balance = opening
     rows = inMonth.map((m) => ({ ...m, balance: (balance = round3(balance + m.in - m.out)) }))
     const total = (label: string, balance: number) => ({ ...({} as InventoryMovement), id: label, total: label, balance })
-    rows = [total("Saldo awal", opening), ...rows, total("Saldo akhir", round3(opening + totalIn - totalOut))]
+    rows = [total(t("Saldo awal"), opening), ...rows, total(t("Saldo akhir"), round3(opening + totalIn - totalOut))]
   }
 
   const unit = (m: RawRow) => item?.unit ?? m.unit
   const departmentName = new Map(departments.data.map((d) => [d.code, departmentLabel(d)]))
   const columns: Column<RawRow>[] = [
-    { header: "Tanggal", cell: (m) => (m.total ? <span className="font-medium">{m.total}</span> : formatDay(m.date)) },
+    { header: t("Tanggal"), cell: (m) => (m.total ? <span className="font-medium">{m.total}</span> : formatDay(m.date)) },
     ...(itemId
       ? []
       : [
           {
-            header: "Bahan baku",
+            header: t("Bahan baku"),
             cell: (m: RawRow) => (
               <span className="font-medium">
                 {m.itemCode && <span className="text-muted-foreground">{m.itemCode} · </span>}
@@ -142,23 +143,23 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
             ),
           },
         ]),
-    { header: "Jenis", cell: (m) => !m.total && movementKindLabel(m) },
+    { header: t("Jenis"), cell: (m) => !m.total && t(movementKindLabel(m)) },
     {
-      header: "Dokumen",
+      header: t("Dokumen"),
       cell: (m) => (m.ref ? <DocLink href={RAW_DOC_PAGE[m.ref.path]} number={m.ref.number} /> : m.source ? <DocLink number={m.source.number} /> : null),
     },
     {
-      header: "Dept. / shift",
-      cell: (m) => [m.department && (departmentName.get(m.department) ?? m.department), m.shift && `Shift ${m.shift}`].filter(Boolean).join(" · "),
+      header: t("Dept. / shift"),
+      cell: (m) => [m.department && (departmentName.get(m.department) ?? m.department), m.shift && t("Shift {s}", { s: m.shift })].filter(Boolean).join(" · "),
       className: "hidden lg:table-cell",
     },
-    { header: "Masuk", cell: (m) => (m.in ? `${formatNumber(m.in)} ${unit(m)}` : ""), className: "text-right tabular-nums text-success whitespace-nowrap" },
-    { header: "Keluar", cell: (m) => (m.out ? `${formatNumber(m.out)} ${unit(m)}` : ""), className: "text-right tabular-nums whitespace-nowrap" },
+    { header: t("Masuk"), cell: (m) => (m.in ? `${formatNumber(m.in)} ${unit(m)}` : ""), className: "text-right tabular-nums text-success whitespace-nowrap" },
+    { header: t("Keluar"), cell: (m) => (m.out ? `${formatNumber(m.out)} ${unit(m)}` : ""), className: "text-right tabular-nums whitespace-nowrap" },
     ...(itemId && !filtering
-      ? [{ header: "Saldo", cell: (m: RawRow) => `${formatNumber(m.balance)} ${unit(m)}`, className: "text-right font-medium tabular-nums whitespace-nowrap" }]
-      : [{ header: "Stok setelahnya", cell: (m: RawRow) => `${formatNumber(m.stockAfter)} ${unit(m)}`, className: "hidden text-right tabular-nums whitespace-nowrap text-muted-foreground sm:table-cell" }]),
-    { header: "Keterangan", cell: (m) => <span className="whitespace-normal">{m.note}</span>, className: "hidden md:table-cell" },
-    { header: "Dicatat oleh", cell: (m) => !m.total && <By email={m.by?.email} at={m.savedAt} />, className: "hidden md:table-cell" },
+      ? [{ header: t("Saldo"), cell: (m: RawRow) => `${formatNumber(m.balance)} ${unit(m)}`, className: "text-right font-medium tabular-nums whitespace-nowrap" }]
+      : [{ header: t("Stok setelahnya"), cell: (m: RawRow) => `${formatNumber(m.stockAfter)} ${unit(m)}`, className: "hidden text-right tabular-nums whitespace-nowrap text-muted-foreground sm:table-cell" }]),
+    { header: t("Keterangan"), cell: (m) => <span className="whitespace-normal">{m.note}</span>, className: "hidden md:table-cell" },
+    { header: t("Dicatat oleh"), cell: (m) => !m.total && <By email={m.by?.email} at={m.savedAt} />, className: "hidden md:table-cell" },
   ]
 
   return (
@@ -169,8 +170,8 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
             id="item"
             value={itemId}
             onChange={(id) => router.replace(id ? `/inventory-movements?item=${id}` : "/inventory-movements")}
-            options={[{ value: "", label: "Semua bahan baku" }, ...items.data.map((i) => ({ value: i.id, label: `${i.code ? `${i.code} · ` : ""}${i.name} (${i.unit})` }))]}
-            placeholder="Semua bahan baku"
+            options={[{ value: "", label: t("Semua bahan baku") }, ...items.data.map((i) => ({ value: i.id, label: `${i.code ? `${i.code} · ` : ""}${i.name} (${i.unit})` }))]}
+            placeholder={t("Semua bahan baku")}
           />
         </div>
         <MonthPicker month={month} onChange={setMonth} />
@@ -179,22 +180,22 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
             id="kind"
             value={kind}
             onChange={setKind}
-            options={[{ value: "", label: "Semua jenis" }, ...Object.entries(MOVEMENT_KINDS).map(([value, label]) => ({ value, label })), { value: "manual", label: "Koreksi / manual" }, { value: "journal", label: "Jurnal" }]}
-            placeholder="Semua jenis"
+            options={[{ value: "", label: t("Semua jenis") }, ...Object.entries(MOVEMENT_KINDS).map(([value, label]) => ({ value, label: t(label) })), { value: "manual", label: t("Koreksi / manual") }, { value: "journal", label: t("Jurnal") }]}
+            placeholder={t("Semua jenis")}
           />
         </div>
         <div className="w-full sm:w-44">
-          <SimpleSelect id="dept" value={department} onChange={setDepartment} options={[{ value: "", label: "Semua departemen" }, ...departments.data.map((d) => ({ value: d.code, label: departmentLabel(d) }))]} placeholder="Semua departemen" />
+          <SimpleSelect id="dept" value={department} onChange={setDepartment} options={[{ value: "", label: t("Semua departemen") }, ...departments.data.map((d) => ({ value: d.code, label: departmentLabel(d) }))]} placeholder={t("Semua departemen")} />
         </div>
         <div className="w-full sm:w-32">
-          <SimpleSelect id="shift" value={shift} onChange={setShift} options={[{ value: "", label: "Semua shift" }, ...SHIFT_OPTIONS]} placeholder="Semua shift" />
+          <SimpleSelect id="shift" value={shift} onChange={setShift} options={[{ value: "", label: t("Semua shift") }, ...SHIFT_OPTIONS]} placeholder={t("Semua shift")} />
         </div>
         <span className="text-sm text-muted-foreground">
-          {shown.length} pergerakan
+          {t("{n} pergerakan", { n: shown.length })}
           {item && (
             <>
               {" "}
-              · masuk <strong className="text-success">{formatNumber(totalIn)}</strong> · keluar <strong>{formatNumber(totalOut)}</strong> {item.unit} · stok sekarang{" "}
+              · {t("masuk")} <strong className="text-success">{formatNumber(totalIn)}</strong> · {t("keluar")} <strong>{formatNumber(totalOut)}</strong> {item.unit} · {t("stok sekarang")}{" "}
               <strong>
                 {formatNumber(item.stock)} {item.unit}
               </strong>
@@ -220,19 +221,19 @@ function RawHistory({ month, setMonth, itemId }: MonthProps & { itemId: string }
               { header: "Stok setelahnya", value: (m) => m.stockAfter },
               { header: "Keterangan", value: (m) => m.note, width: 30 },
               { header: "Dicatat oleh", value: (m) => m.by?.email, width: 26 },
-              { header: "Waktu", value: (m) => savedTime(m.savedAt), width: 16 },
+              { header: "Waktu", value: (m) => savedTime(m.savedAt, "id-ID"), width: 16 },
             ], shown).catch((err) => toast.error(err.message))
           }
         >
           <DownloadIcon />
-          Unduh Excel
+          {t("Unduh Excel")}
         </Button>
       </div>
       <DataTable
         columns={columns}
         {...moves}
         data={rows}
-        empty="Belum ada pergerakan stok bulan ini."
+        empty={t("Belum ada pergerakan stok bulan ini.")}
         rowClassName={(m) => (m.total ? "bg-brand-soft/60 font-medium text-brand" : undefined)}
       />
     </>
@@ -261,16 +262,16 @@ function LoomHistory({ month, setMonth }: MonthProps) {
   const sum = (k: "in" | "out") => shown.filter((e) => e.kind === k)
 
   const columns: Column<LoomEvent>[] = [
-    { header: "Tanggal", cell: (e) => formatDay(e.date) },
-    { header: "Jenis", cell: (e) => (e.kind === "in" ? "Roll loom" : "Laminasi") },
-    { header: "Roll", cell: (e) => <span className="font-medium">#{e.roll.number}</span> },
-    { header: "Grade", cell: (e) => gradeName(e.roll.grade) },
-    { header: "Mesin", cell: (e) => e.roll.machine, className: "hidden sm:table-cell" },
-    { header: "Dept.", cell: (e) => (e.kind === "in" ? (loomDepartment ? departmentLabel(loomDepartment) : LOOM_DEPARTMENT) : "Laminasi"), className: "hidden lg:table-cell" },
-    { header: "Masuk", cell: (e) => e.kind === "in" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums text-success whitespace-nowrap" },
-    { header: "Keluar", cell: (e) => e.kind === "out" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums whitespace-nowrap" },
-    { header: "Dokumen", cell: (e) => (e.kind === "in" ? <DocLink href="/loom?q=" number={String(e.roll.number)} /> : <DocLink href="/laminasi?q=" number={e.number} />) },
-    { header: "Dicatat oleh", cell: (e) => <By email={e.email} at={e.at} />, className: "hidden md:table-cell" },
+    { header: t("Tanggal"), cell: (e) => formatDay(e.date) },
+    { header: t("Jenis"), cell: (e) => (e.kind === "in" ? t("Roll loom") : t("Laminasi")) },
+    { header: t("Roll"), cell: (e) => <span className="font-medium">#{e.roll.number}</span> },
+    { header: t("Grade"), cell: (e) => gradeName(e.roll.grade) },
+    { header: t("Mesin"), cell: (e) => e.roll.machine, className: "hidden sm:table-cell" },
+    { header: t("Dept."), cell: (e) => (e.kind === "in" ? (loomDepartment ? departmentLabel(loomDepartment) : LOOM_DEPARTMENT) : t("Laminasi")), className: "hidden lg:table-cell" },
+    { header: t("Masuk"), cell: (e) => e.kind === "in" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums text-success whitespace-nowrap" },
+    { header: t("Keluar"), cell: (e) => e.kind === "out" && `${formatNumber(e.roll.kg)} kg · ${formatNumber(e.roll.metres)} m`, className: "text-right tabular-nums whitespace-nowrap" },
+    { header: t("Dokumen"), cell: (e) => (e.kind === "in" ? <DocLink href="/loom?q=" number={String(e.roll.number)} /> : <DocLink href="/laminasi?q=" number={e.number} />) },
+    { header: t("Dicatat oleh"), cell: (e) => <By email={e.email} at={e.at} />, className: "hidden md:table-cell" },
   ]
 
   return (
@@ -283,18 +284,18 @@ function LoomHistory({ month, setMonth }: MonthProps) {
             value={kind}
             onChange={setKind}
             options={[
-              { value: "", label: "Semua jenis" },
-              { value: "in", label: "Roll loom (masuk)" },
-              { value: "out", label: "Laminasi (keluar)" },
+              { value: "", label: t("Semua jenis") },
+              { value: "in", label: t("Roll loom (masuk)") },
+              { value: "out", label: t("Laminasi (keluar)") },
             ]}
-            placeholder="Semua jenis"
+            placeholder={t("Semua jenis")}
           />
         </div>
         <div className="w-full sm:w-40">
-          <SimpleSelect id="lgrade" value={grade} onChange={setGrade} options={[{ value: "", label: "Semua grade" }, ...grades.data.map((g) => ({ value: g.code, label: g.name || g.code }))]} placeholder="Semua grade" />
+          <SimpleSelect id="lgrade" value={grade} onChange={setGrade} options={[{ value: "", label: t("Semua grade") }, ...grades.data.map((g) => ({ value: g.code, label: g.name || g.code }))]} placeholder={t("Semua grade")} />
         </div>
         <span className="text-sm text-muted-foreground">
-          masuk <strong className="text-success">{sum("in").length} roll</strong> ({formatNumber(Math.round(sum("in").reduce((s, e) => s + e.roll.kg, 0)))} kg) · keluar{" "}
+          {t("masuk")} <strong className="text-success">{sum("in").length} roll</strong> ({formatNumber(Math.round(sum("in").reduce((s, e) => s + e.roll.kg, 0)))} kg) · {t("keluar")}{" "}
           <strong>{sum("out").length} roll</strong> ({formatNumber(Math.round(sum("out").reduce((s, e) => s + e.roll.kg, 0)))} kg)
         </span>
         <Button
@@ -317,10 +318,10 @@ function LoomHistory({ month, setMonth }: MonthProps) {
           }
         >
           <DownloadIcon />
-          Unduh Excel
+          {t("Unduh Excel")}
         </Button>
       </div>
-      <DataTable columns={columns} loading={made.loading || taken.loading} error={made.error ?? taken.error} data={shown} empty="Belum ada roll masuk atau keluar bulan ini." />
+      <DataTable columns={columns} loading={made.loading || taken.loading} error={made.error ?? taken.error} data={shown} empty={t("Belum ada roll masuk atau keluar bulan ini.")} />
     </>
   )
 }
@@ -339,16 +340,16 @@ function FinishedHistory({ month, setMonth }: MonthProps) {
   const rollsOut = shown.reduce((s, m) => s + Math.max(-m.rolls, 0), 0)
 
   const columns: Column<FinishedMovement>[] = [
-    { header: "Tanggal", cell: (m) => formatDay(m.date) },
-    { header: "Jenis", cell: (m) => FINISHED_KINDS[m.kind as FinishedKind] ?? m.kind },
-    { header: "Produk", cell: (m) => <span className="font-medium">{m.productLabel}</span> },
-    { header: "Dept. / shift", cell: (m) => [PACKING_DEPARTMENT, m.shift && `Shift ${m.shift}`].filter(Boolean).join(" · "), className: "hidden sm:table-cell" },
-    { header: "Masuk", cell: (m) => m.rolls > 0 && `${formatNumber(m.rolls)} roll`, className: "text-right tabular-nums text-success whitespace-nowrap" },
-    { header: "Keluar", cell: (m) => m.rolls < 0 && `${formatNumber(-m.rolls)} roll`, className: "text-right tabular-nums whitespace-nowrap" },
-    { header: "GW / NW (kg)", cell: (m) => `${formatNumber(m.gw)} / ${formatNumber(m.nw)}`, className: "hidden text-right tabular-nums md:table-cell" },
-    { header: "Stok setelahnya", cell: (m) => `${formatNumber(m.rollsAfter)} roll`, className: "hidden text-right tabular-nums text-muted-foreground sm:table-cell" },
-    { header: "Dokumen", cell: (m) => <DocLink href="/packing?q=" number={m.number} /> },
-    { header: "Dicatat oleh", cell: (m) => <By email={m.by?.email} at={m.savedAt} />, className: "hidden md:table-cell" },
+    { header: t("Tanggal"), cell: (m) => formatDay(m.date) },
+    { header: t("Jenis"), cell: (m) => (FINISHED_KINDS[m.kind as FinishedKind] ? t(FINISHED_KINDS[m.kind as FinishedKind]) : m.kind) },
+    { header: t("Produk"), cell: (m) => <span className="font-medium">{m.productLabel}</span> },
+    { header: t("Dept. / shift"), cell: (m) => [PACKING_DEPARTMENT, m.shift && t("Shift {s}", { s: m.shift })].filter(Boolean).join(" · "), className: "hidden sm:table-cell" },
+    { header: t("Masuk"), cell: (m) => m.rolls > 0 && `${formatNumber(m.rolls)} roll`, className: "text-right tabular-nums text-success whitespace-nowrap" },
+    { header: t("Keluar"), cell: (m) => m.rolls < 0 && `${formatNumber(-m.rolls)} roll`, className: "text-right tabular-nums whitespace-nowrap" },
+    { header: t("GW / NW (kg)"), cell: (m) => `${formatNumber(m.gw)} / ${formatNumber(m.nw)}`, className: "hidden text-right tabular-nums md:table-cell" },
+    { header: t("Stok setelahnya"), cell: (m) => `${formatNumber(m.rollsAfter)} roll`, className: "hidden text-right tabular-nums text-muted-foreground sm:table-cell" },
+    { header: t("Dokumen"), cell: (m) => <DocLink href="/packing?q=" number={m.number} /> },
+    { header: t("Dicatat oleh"), cell: (m) => <By email={m.by?.email} at={m.savedAt} />, className: "hidden md:table-cell" },
   ]
 
   return (
@@ -356,16 +357,16 @@ function FinishedHistory({ month, setMonth }: MonthProps) {
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker month={month} onChange={setMonth} />
         <div className="w-full sm:w-64">
-          <SimpleSelect id="fproduct" value={product} onChange={setProduct} options={[{ value: "", label: "Semua produk" }, ...products.data.map((p) => ({ value: p.id, label: productLabel(p) }))]} placeholder="Semua produk" />
+          <SimpleSelect id="fproduct" value={product} onChange={setProduct} options={[{ value: "", label: t("Semua produk") }, ...products.data.map((p) => ({ value: p.id, label: productLabel(p) }))]} placeholder={t("Semua produk")} />
         </div>
         <div className="w-full sm:w-36">
-          <SimpleSelect id="fkind" value={kind} onChange={setKind} options={[{ value: "", label: "Semua jenis" }, ...Object.entries(FINISHED_KINDS).map(([value, label]) => ({ value, label }))]} placeholder="Semua jenis" />
+          <SimpleSelect id="fkind" value={kind} onChange={setKind} options={[{ value: "", label: t("Semua jenis") }, ...Object.entries(FINISHED_KINDS).map(([value, label]) => ({ value, label: t(label) }))]} placeholder={t("Semua jenis")} />
         </div>
         <div className="w-full sm:w-32">
-          <SimpleSelect id="fshift" value={shift} onChange={setShift} options={[{ value: "", label: "Semua shift" }, ...SHIFT_OPTIONS]} placeholder="Semua shift" />
+          <SimpleSelect id="fshift" value={shift} onChange={setShift} options={[{ value: "", label: t("Semua shift") }, ...SHIFT_OPTIONS]} placeholder={t("Semua shift")} />
         </div>
         <span className="text-sm text-muted-foreground">
-          masuk <strong className="text-success">{formatNumber(rollsIn)} roll</strong> · keluar <strong>{formatNumber(rollsOut)} roll</strong>
+          {t("masuk")} <strong className="text-success">{formatNumber(rollsIn)} roll</strong> · {t("keluar")} <strong>{formatNumber(rollsOut)} roll</strong>
         </span>
         <Button
           variant="outline"
@@ -389,10 +390,10 @@ function FinishedHistory({ month, setMonth }: MonthProps) {
           }
         >
           <DownloadIcon />
-          Unduh Excel
+          {t("Unduh Excel")}
         </Button>
       </div>
-      <DataTable columns={columns} {...moves} data={shown} empty="Belum ada pergerakan barang jadi bulan ini." />
+      <DataTable columns={columns} {...moves} data={shown} empty={t("Belum ada pergerakan barang jadi bulan ini.")} />
     </>
   )
 }

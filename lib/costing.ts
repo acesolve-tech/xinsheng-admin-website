@@ -1,6 +1,7 @@
 import type { Account } from "@/lib/accounts"
 import { round2 } from "@/lib/bank-book"
 import { transaction } from "@/lib/db"
+import { t } from "@/lib/i18n"
 import type { InventoryItem, InventoryMovement } from "@/lib/inventory"
 import { JOURNALS, type Journal, type JournalLine } from "@/lib/journal"
 import { lastDay, netByAccount, nextMonth } from "@/lib/ledger"
@@ -125,12 +126,12 @@ export function computeCogs(args: {
   const own = `HPP-${month}`
   const byCode = new Map(accounts.map((a) => [a.code, a]))
   const problems: string[] = []
-  for (const code of Object.values(COGS_ACCOUNTS)) if (!byCode.get(code)?.active) problems.push(`Akun ${code} tidak ada atau tidak aktif di Daftar akun.`)
+  for (const code of Object.values(COGS_ACCOUNTS)) if (!byCode.get(code)?.active) problems.push(t("Akun {code} tidak ada atau tidak aktif di Daftar akun.", { code }))
 
   const usageBy = new Map<string, number>()
   for (const m of months) {
     if (!m.usage.value) continue
-    if (!m.item.account) problems.push(`${m.item.code ?? ""} ${m.item.name} belum punya akun persediaan.`.trim())
+    if (!m.item.account) problems.push(t("{item} belum punya akun persediaan.", { item: `${m.item.code ?? ""} ${m.item.name}`.trim() }))
     else usageBy.set(m.item.account, round2((usageBy.get(m.item.account) ?? 0) + m.usage.value))
   }
   const usage = [...usageBy].map(([account, value]) => ({ account, value }))
@@ -151,8 +152,8 @@ export function computeCogs(args: {
   const fgBegin = before.get(COGS_ACCOUNTS.fg) ?? 0
   const manufactured = round2(wipBegin + usageTotal + costsTotal - wipEnd)
   const cogs = round2(fgBegin + manufactured - fgEnd)
-  if (manufactured < 0) problems.push("Barang dalam proses akhir lebih besar dari yang tersedia.")
-  if (cogs < 0) problems.push("Barang jadi akhir lebih besar dari yang tersedia.")
+  if (manufactured < 0) problems.push(t("Barang dalam proses akhir lebih besar dari yang tersedia."))
+  if (cogs < 0) problems.push(t("Barang jadi akhir lebih besar dari yang tersedia."))
 
   const line = (account: string, description: string, debit: number, credit: number): JournalLine => ({ account, description, debit: round2(debit), credit: round2(credit) })
   const allocated = new Map<string, number>()
@@ -173,13 +174,13 @@ export function computeCogs(args: {
 /** Posts the month's HPP journal; fails if the month already has one. */
 export function postCogs(c: Cogs) {
   if (c.problems.length) throw new Error(c.problems[0])
-  if (!c.lines.length) throw new Error("Tidak ada pemakaian atau biaya produksi bulan ini.")
+  if (!c.lines.length) throw new Error(t("Tidak ada pemakaian atau biaya produksi bulan ini."))
   const total = round2(c.lines.reduce((s, l) => s + l.debit, 0))
-  if (total !== round2(c.lines.reduce((s, l) => s + l.credit, 0))) throw new Error("Jurnal HPP tidak seimbang.")
+  if (total !== round2(c.lines.reduce((s, l) => s + l.credit, 0))) throw new Error(t("Jurnal HPP tidak seimbang."))
   const [y, m] = c.month.split("-")
   return transaction(async (w) => {
     const id = `HPP-${c.month}`
-    if (await w.get(JOURNALS, id)) throw new Error(`HPP ${c.month} sudah diposting; batalkan dulu untuk menghitung ulang.`)
+    if (await w.get(JOURNALS, id)) throw new Error(t("HPP {month} sudah diposting; batalkan dulu untuk menghitung ulang.", { month: c.month }))
     const journal: Omit<Journal, "id"> = {
       date: lastDay(c.month),
       number: `HPP.${y.slice(2)}.${m}`,

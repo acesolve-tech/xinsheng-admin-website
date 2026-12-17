@@ -2,6 +2,7 @@ import type { AccountLink, AccountType } from "@/lib/accounts"
 import type { BankTransaction } from "@/lib/bank-book"
 import type { Writer } from "@/lib/db"
 import { INVENTORY_ITEMS, move, type InventoryItem } from "@/lib/inventory"
+import { t } from "@/lib/i18n"
 import { formatNumber } from "@/lib/utils"
 
 /**
@@ -55,7 +56,7 @@ export const LINKS: Record<AccountLink, LinkRule> = {
       const lines = (row.stock ?? []).filter((l) => l.qty > 0)
       if (!lines.length) return null
       const sum = Math.round(lines.reduce((s, l) => s + (l.value ?? 0), 0) * 100) / 100
-      return sum === Math.abs(row.amount) ? null : "Nilai bahan baku belum sama dengan jumlah baris"
+      return sum === Math.abs(row.amount) ? null : t("Nilai bahan baku belum sama dengan jumlah baris")
     },
     used: (row) => (row.stock ?? []).some((l) => l.qty > 0),
     apply: async (w, row, journal) => {
@@ -74,7 +75,7 @@ export const LINKS: Record<AccountLink, LinkRule> = {
 const noteOf = (row: BankTransaction, journal: JournalRef) => [journal.number, row.description].filter(Boolean).join(" · ")
 
 export const linkOptions = (type: AccountType | null) =>
-  (Object.entries(LINKS) as [AccountLink, LinkRule][]).filter(([, l]) => type && l.types.includes(type)).map(([value, l]) => ({ value, label: l.label }))
+  (Object.entries(LINKS) as [AccountLink, LinkRule][]).filter(([, l]) => type && l.types.includes(type)).map(([value, l]) => ({ value, label: t(l.label) }))
 
 /**
  * Checks the stock lines of a not yet journaled row (amount = the row's rupiah, contra = its account) and
@@ -82,15 +83,15 @@ export const linkOptions = (type: AccountType | null) =>
  */
 export async function checkStockLines(w: Writer, lines: StockLine[], amount: number, contra: string) {
   const clean = lines.filter((l) => l.item && l.qty > 0).map((l) => ({ ...l, value: Math.round((l.value ?? 0) * 100) / 100 }))
-  if (new Set(clean.map((l) => l.item)).size !== clean.length) throw new Error("Bahan baku yang sama dipilih dua kali; gabungkan jumlahnya.")
+  if (new Set(clean.map((l) => l.item)).size !== clean.length) throw new Error(t("Bahan baku yang sama dipilih dua kali; gabungkan jumlahnya."))
   for (const l of clean) {
     const item = await w.get<InventoryItem>(INVENTORY_ITEMS, l.item)
-    if (!item?.active) throw new Error("Bahan baku tidak ada atau tidak aktif.")
-    if (item.account && item.account !== contra) throw new Error(`${item.name} tercatat di akun ${item.account}, bukan ${contra}.`)
-    if (l.value <= 0) throw new Error(`Nilai ${item.name} harus lebih dari 0.`)
+    if (!item?.active) throw new Error(t("Bahan baku tidak ada atau tidak aktif."))
+    if (item.account && item.account !== contra) throw new Error(t("{name} tercatat di akun {account}, bukan {contra}.", { name: item.name, account: item.account, contra }))
+    if (l.value <= 0) throw new Error(t("Nilai {name} harus lebih dari 0.", { name: item.name }))
   }
   const sum = Math.round(clean.reduce((s, l) => s + l.value, 0) * 100) / 100
-  if (clean.length && sum !== Math.abs(amount)) throw new Error(`Jumlah nilai bahan baku ${formatNumber(sum)} harus sama dengan jumlah baris ${formatNumber(Math.abs(amount))}.`)
+  if (clean.length && sum !== Math.abs(amount)) throw new Error(t("Jumlah nilai bahan baku {sum} harus sama dengan jumlah baris {amount}.", { sum: formatNumber(sum), amount: formatNumber(Math.abs(amount)) }))
   return clean
 }
 

@@ -1,5 +1,6 @@
 import { addRecord, transaction, updateRecord } from "@/lib/db"
 import { PRODUCTION_DEPARTMENTS } from "@/lib/production"
+import { t } from "@/lib/i18n"
 
 /**
  * Departments: `departments/{code}` (same shape as the earlier version's, so its data reads again).
@@ -15,7 +16,7 @@ export const departmentLabel = (d: Pick<Department, "code" | "name">) => (d.name
 
 export function saveDepartment(input: Omit<Department, "id">, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
-  if (!DEPARTMENT_CODE.test(code)) throw new Error("Kode hanya boleh huruf, angka, titik, garis bawah dan strip.")
+  if (!DEPARTMENT_CODE.test(code)) throw new Error(t("Kode hanya boleh huruf, angka, titik, garis bawah dan strip."))
   const data = { ...input, code, name: input.name.trim() }
   return isNew ? addRecord(DEPARTMENTS, data, code) : updateRecord(DEPARTMENTS, code, data)
 }

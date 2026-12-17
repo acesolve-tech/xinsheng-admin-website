@@ -1,4 +1,5 @@
 import { addRecord, transaction, updateRecord } from "@/lib/db"
+import { t } from "@/lib/i18n"
 
 /**
  * Report lines (Baris laporan): `reportLines/{code}`, NR.. for the balance sheet (Neraca) and LR.. for
@@ -40,7 +41,7 @@ export type ReportLineInput = Omit<ReportLine, "id">
 
 export function saveReportLine(input: ReportLineInput, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
-  if (!REPORT_LINE_CODE.test(code)) throw new Error("Kode diawali NR (Neraca) atau LR (Laba rugi) lalu 2–3 angka, mis. NR01.")
+  if (!REPORT_LINE_CODE.test(code)) throw new Error(t("Kode diawali NR (Neraca) atau LR (Laba rugi) lalu 2–3 angka, mis. NR01."))
   const data = { ...input, code, name: input.name.trim() }
   return isNew ? addRecord(REPORT_LINES, data, code) : updateRecord(REPORT_LINES, code, data)
 }

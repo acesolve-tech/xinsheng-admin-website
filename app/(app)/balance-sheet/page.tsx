@@ -13,15 +13,16 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useCollection } from "@/hooks/use-collection"
 import { useLedger } from "@/hooks/use-ledger"
-import { lastDay, nextMonth } from "@/lib/ledger"
+import { exportDay, lastDay, nextMonth } from "@/lib/ledger"
 import { REPORT_LINES, type ReportLine } from "@/lib/report-lines"
-import { neraca, type NeracaItem } from "@/lib/statements"
+import { neraca, shownLabel, type NeracaItem } from "@/lib/statements"
 import { withBusy } from "@/lib/busy"
+import { t } from "@/lib/i18n"
 import { downloadNeracaPdf } from "@/lib/pdf-report"
 import { cn, downloadCsv, formatDay, formatNumber, formatReport as money, today } from "@/lib/utils"
 
-/** "PER 31 DES 2025" */
-const perLabel = (month: string) => `PER ${formatDay(lastDay(month)).toUpperCase()}`
+/** "PER 31 DES 2025" (exports, always Indonesian) */
+const perLabel = (month: string) => `PER ${exportDay(lastDay(month)).toUpperCase()}`
 
 /**
  * Neraca at the end of a month in the client's NERACA format (Aktiva left, Passiva right, every NR line),
@@ -47,11 +48,11 @@ export default function BalanceSheetPage() {
     for (let i = 0; i < n; i++) rows.push([...cells(nr.left[i]), "", ...cells(nr.right[i])])
     rows.push([], ["TOTAL AKTIVA", Math.round(nr.assets), "", "TOTAL PASSIVA", Math.round(nr.passiva)])
     downloadCsv(`neraca-${month}${filter.slug}.csv`, rows)
-    toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke CSV`)
+    toast.success(t("Neraca {date} diekspor ke CSV", { date: formatDay(lastDay(month)) }))
   }
 
   const exportPdf = () =>
-    withBusy("Membuat PDF…", () =>
+    withBusy(t("Membuat PDF…"), () =>
       downloadNeracaPdf(
         `neraca-${month}${filter.slug}.pdf`,
         { title: "NERACA", period: perLabel(month), source: filter.filtered ? filter.labels.join(" + ") : undefined },
@@ -60,7 +61,7 @@ export default function BalanceSheetPage() {
         { assets: nr.assets, passiva: nr.passiva }
       )
     )
-      .then(() => toast.success(`Neraca ${formatDay(lastDay(month))} diekspor ke PDF`))
+      .then(() => toast.success(t("Neraca {date} diekspor ke PDF", { date: formatDay(lastDay(month)) })))
       .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
 
   const column = (title: string, items: NeracaItem[], totalLabel: string, total: number) => (
@@ -73,11 +74,11 @@ export default function BalanceSheetPage() {
         {items.map((i) =>
           i.kind === "heading" ? (
             <div key={i.key} className="border-b px-4 pt-4 pb-1 text-xs font-semibold tracking-wide text-brand uppercase">
-              {i.label}
+              {shownLabel(i)}
             </div>
           ) : i.kind === "subtotal" ? (
             <div key={i.key} className="flex justify-between gap-3 border-b bg-muted/40 px-4 py-2 font-medium">
-              <span>{i.label}</span>
+              <span>{shownLabel(i)}</span>
               <span className="tabular-nums">{money(i.value)}</span>
             </div>
           ) : (
@@ -87,12 +88,12 @@ export default function BalanceSheetPage() {
                   {i.line && <span className="text-xs text-muted-foreground tabular-nums">{i.line}</span>}
                   {i.accounts.length === 1 && !i.computed ? (
                     <Link href={`/ledger?account=${i.accounts[0]}`} className="hover:underline">
-                      {i.label}
+                      {shownLabel(i)}
                     </Link>
                   ) : (
-                    <span className={cn(i.computed && "italic")}>{i.label}</span>
+                    <span className={cn(i.computed && "italic")}>{shownLabel(i)}</span>
                   )}
-                  {i.missing && <Badge variant="warning">Tanpa baris laporan</Badge>}
+                  {i.missing && <Badge variant="warning">{t("Tanpa baris laporan")}</Badge>}
                 </span>
                 <span className="tabular-nums">{money(i.value)}</span>
               </div>
@@ -103,7 +104,7 @@ export default function BalanceSheetPage() {
                       {ledger.label(a)}
                     </Link>
                   ))}
-                  {i.computed && <span>+ laba/rugi dihitung dari jurnal</span>}
+                  {i.computed && <span>{t("+ laba/rugi dihitung dari jurnal")}</span>}
                 </div>
               )}
             </div>
@@ -123,35 +124,35 @@ export default function BalanceSheetPage() {
         <MonthPicker month={month} onChange={setMonth} />
         {!ledger.loading && (
           <span className={cn("text-sm font-medium", nr.difference ? "text-destructive" : "text-success")}>
-            {nr.difference ? `Tidak seimbang: selisih ${formatNumber(nr.difference)}` : "Seimbang: total aktiva = total passiva"}
+            {nr.difference ? t("Tidak seimbang: selisih {value}", { value: formatNumber(nr.difference) }) : t("Seimbang: total aktiva = total passiva")}
           </span>
         )}
         <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportPdf} disabled={ledger.loading}>
           <FileTextIcon />
-          Ekspor PDF
+          {t("Ekspor PDF")}
         </Button>
         <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
           <DownloadIcon />
-          Ekspor CSV
+          {t("Ekspor CSV")}
         </Button>
       </div>
       <JournalFilterField filter={filter} report="Neraca">
         <Field orientation="horizontal" className="w-auto">
           <Checkbox id="details" checked={details} onCheckedChange={setDetails} />
-          <FieldLabel htmlFor="details">Tampilkan rincian akun</FieldLabel>
+          <FieldLabel htmlFor="details">{t("Tampilkan rincian akun")}</FieldLabel>
         </Field>
       </JournalFilterField>
       {nr.missing > 0 && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {nr.missing} akun belum punya baris laporan dan tampil sendiri (mungkin di bagian yang salah). Atur di Daftar akun → Baris laporan.
+          {t("{n} akun belum punya baris laporan dan tampil sendiri (mungkin di bagian yang salah). Atur di Daftar akun → Baris laporan.", { n: nr.missing })}
         </p>
       )}
       {ledger.loading ? (
-        <p className="text-sm text-muted-foreground">Memuat…</p>
+        <p className="text-sm text-muted-foreground">{t("Memuat…")}</p>
       ) : (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {column("Aktiva", nr.left, "Total aktiva", nr.assets)}
-          {column("Passiva", nr.right, "Total passiva", nr.passiva)}
+          {column(t("Aktiva"), nr.left, t("Total aktiva"), nr.assets)}
+          {column(t("Passiva"), nr.right, t("Total passiva"), nr.passiva)}
         </div>
       )}
     </div>

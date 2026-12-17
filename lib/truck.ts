@@ -2,6 +2,7 @@ import { transaction } from "@/lib/db"
 import { INVENTORY_ITEMS, move, round3, type InventoryItem } from "@/lib/inventory"
 import { nextNumber, savedBy, type SavedBy } from "@/lib/production"
 import { SUPPLIERS, type Supplier } from "@/lib/suppliers"
+import { t } from "@/lib/i18n"
 
 /**
  * Truk masuk (client: Laporan_Bahan_Baku · TIMBANGAN), `truckWeighings/{auto id}`, number TM/26K00001.
@@ -37,17 +38,17 @@ export const netOf = (weight1: number | null, weight2: number | null) => (weight
 
 /** Saves a weighing and adds the net to stock. Returns the TM number. */
 export function saveTruck(input: TruckInput) {
-  if (!input.plate.trim()) throw new Error("No. polisi wajib diisi.")
-  if (!input.supplier) throw new Error("Pilih supplier.")
-  if (!input.item) throw new Error("Pilih bahan baku.")
-  if (!(input.weight1 && input.weight1 > 0) || !(input.weight2 && input.weight2 > 0)) throw new Error("Berat 1 dan berat 2 harus lebih dari 0.")
+  if (!input.plate.trim()) throw new Error(t("No. polisi wajib diisi."))
+  if (!input.supplier) throw new Error(t("Pilih supplier."))
+  if (!input.item) throw new Error(t("Pilih bahan baku."))
+  if (!(input.weight1 && input.weight1 > 0) || !(input.weight2 && input.weight2 > 0)) throw new Error(t("Berat 1 dan berat 2 harus lebih dari 0."))
   const net = netOf(input.weight1, input.weight2)!
-  if (net <= 0) throw new Error("Berat 2 (kosong) harus lebih kecil dari berat 1 (isi).")
+  if (net <= 0) throw new Error(t("Berat 2 (kosong) harus lebih kecil dari berat 1 (isi)."))
   return transaction(async (w) => {
     const item = await w.get<InventoryItem>(INVENTORY_ITEMS, input.item)
-    if (!item?.active) throw new Error("Bahan baku tidak ditemukan atau tidak aktif.")
+    if (!item?.active) throw new Error(t("Bahan baku tidak ditemukan atau tidak aktif."))
     const supplier = await w.get<Supplier>(SUPPLIERS, input.supplier)
-    if (!supplier) throw new Error("Supplier tidak ditemukan.")
+    if (!supplier) throw new Error(t("Supplier tidak ditemukan."))
     const id = w.newId(TRUCKS)
     const number = await nextNumber(w, "TM", input.date)
     const plate = input.plate.trim().toUpperCase()

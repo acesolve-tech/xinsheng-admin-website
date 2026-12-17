@@ -11,6 +11,7 @@ import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, move, type InventoryItem, type In
 import { JOURNALS, OPENING_TEST_ID, type Journal } from "@/lib/journal"
 import { PROCESS_RUNS } from "@/lib/processing"
 import { TRUCKS } from "@/lib/truck"
+import { t } from "@/lib/i18n"
 
 /**
  * Test data ("data uji"): everything hanging off a bank whose account no. starts with UJI-, an item whose
@@ -128,6 +129,6 @@ async function clear(data: TestData) {
   return deleted
 }
 
-export const findTestData = () => withBusy("Memeriksa data uji…", find)
+export const findTestData = () => withBusy(t("Memeriksa data uji…"), find)
 
-export const clearTestData = (data: TestData) => withBusy("Menghapus data uji…", () => clear(data))
+export const clearTestData = (data: TestData) => withBusy(t("Menghapus data uji…"), () => clear(data))

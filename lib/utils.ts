@@ -1,17 +1,26 @@
 import type { Timestamp } from "firebase/firestore"
 
+import { dateLocale } from "@/lib/i18n"
+
 export { cn } from "cn"
 
-const dateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" })
+// Dates follow the UI language (lib/i18n); numbers stay id-ID so amounts read and type the same way.
+const dateFormats = new Map<string, Intl.DateTimeFormat>()
+const dateFormat = (options: Intl.DateTimeFormatOptions) => {
+  const key = `${dateLocale()}|${JSON.stringify(options)}`
+  if (!dateFormats.has(key)) dateFormats.set(key, new Intl.DateTimeFormat(dateLocale(), options))
+  return dateFormats.get(key)!
+}
 
-export const formatDate = (ts?: Timestamp | null) => (ts ? dateFormat.format(ts.toDate()) : "—")
+export const formatDate = (ts?: Timestamp | null) =>
+  ts ? dateFormat({ dateStyle: "medium", timeStyle: "short" }).format(ts.toDate()) : "—"
 
 const numberFormat = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 })
 export const formatNumber = (n?: number | null) => (n == null ? "—" : numberFormat.format(n))
 
-const dayFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" })
-/** "2026-10-31" → "31 Okt 2026". */
-export const formatDay = (date?: string) => (date ? dayFormat.format(new Date(`${date}T00:00`)) : "—")
+/** "2026-10-31" → "31 Okt 2026" (Mandarin: "2026年10月31日"). */
+export const formatDay = (date?: string) =>
+  date ? dateFormat({ dateStyle: "medium" }).format(new Date(`${date}T00:00`)) : "—"
 
 const pad = (n: number) => String(n).padStart(2, "0")
 /** Today as YYYY-MM-DD in local time. */

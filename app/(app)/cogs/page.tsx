@@ -16,6 +16,7 @@ import { useLedger } from "@/hooks/use-ledger"
 import { COGS_ACCOUNTS, computeCogs, monthValues, postCogs, valueMovements } from "@/lib/costing"
 import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, type InventoryItem, type InventoryMovement } from "@/lib/inventory"
 import { cancelJournal } from "@/lib/journal"
+import { t } from "@/lib/i18n"
 import { cn, formatNumber, today } from "@/lib/utils"
 
 /**
@@ -78,38 +79,39 @@ export default function CogsPage() {
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <MonthPicker month={month} onChange={setMonth} />
-        {posted ? <Badge variant="success">Sudah diposting: {posted.number}</Badge> : <Badge variant="warning">Belum diposting</Badge>}
+        {posted ? <Badge variant="success">{t("Sudah diposting: {number}", { number: posted.number })}</Badge> : <Badge variant="warning">{t("Belum diposting")}</Badge>}
       </div>
       <p className="text-sm text-muted-foreground">
-        Bahan baku yang dipakai (nilai rata-rata) dan biaya produksi (akun 5xxxxx) bulan ini masuk ke barang dalam proses ({COGS_ACCOUNTS.wip}), lalu barang jadi (
-        {COGS_ACCOUNTS.fg}), lalu HPP ({COGS_ACCOUNTS.cogs}). Isi nilai barang dalam proses dan barang jadi yang masih tersisa di akhir bulan; 0 bila semua
-        produksi sudah terjual.
+        {t(
+          "Bahan baku yang dipakai (nilai rata-rata) dan biaya produksi (akun 5xxxxx) bulan ini masuk ke barang dalam proses ({wip}), lalu barang jadi ({fg}), lalu HPP ({cogs}). Isi nilai barang dalam proses dan barang jadi yang masih tersisa di akhir bulan; 0 bila semua produksi sudah terjual.",
+          COGS_ACCOUNTS
+        )}
       </p>
       <JournalFilterField filter={filter} report="Biaya produksi" />
       {filter.filtered && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          Hanya untuk dilihat: biaya produksi dihitung dari pilihan di atas, tetapi pemakaian bahan baku tetap dari semua stok (stok tidak dipisah per
-          rekening). Saldo awal barang dalam proses / barang jadi hanya ikut bila HPP bulanan dipilih. Posting HPP selalu memakai semua data, jadi
-          kosongkan pilihan dulu untuk memposting.
+          {t(
+            "Hanya untuk dilihat: biaya produksi dihitung dari pilihan di atas, tetapi pemakaian bahan baku tetap dari semua stok (stok tidak dipisah per rekening). Saldo awal barang dalam proses / barang jadi hanya ikut bila HPP bulanan dipilih. Posting HPP selalu memakai semua data, jadi kosongkan pilihan dulu untuk memposting."
+          )}
         </p>
       )}
       {stale && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          Data bulan ini berubah setelah HPP diposting (sekarang HPP {formatNumber(all.cogs)}). Batalkan lalu posting ulang.
+          {t("Data bulan ini berubah setelah HPP diposting (sekarang HPP {value}). Batalkan lalu posting ulang.", { value: formatNumber(all.cogs) })}
         </p>
       )}
 
       {!posted && (
         <div className="grid gap-3 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="wip">Barang dalam proses akhir bulan (Rp)</FieldLabel>
+            <FieldLabel htmlFor="wip">{t("Barang dalam proses akhir bulan (Rp)")}</FieldLabel>
             <NumberInput id="wip" value={wipEnd} onChange={setWipEnd} placeholder="0" />
-            <FieldDescription>Dari hitung fisik produksi yang belum selesai.</FieldDescription>
+            <FieldDescription>{t("Dari hitung fisik produksi yang belum selesai.")}</FieldDescription>
           </Field>
           <Field>
-            <FieldLabel htmlFor="fg">Barang jadi akhir bulan (Rp)</FieldLabel>
+            <FieldLabel htmlFor="fg">{t("Barang jadi akhir bulan (Rp)")}</FieldLabel>
             <NumberInput id="fg" value={fgEnd} onChange={setFgEnd} placeholder="0" />
-            <FieldDescription>Barang jadi yang belum terjual.</FieldDescription>
+            <FieldDescription>{t("Barang jadi yang belum terjual.")}</FieldDescription>
           </Field>
         </div>
       )}
@@ -117,16 +119,16 @@ export default function CogsPage() {
       <div className="overflow-x-auto rounded-xl border">
         <table className="w-full text-sm">
           <tbody>
-            {c.usage.map((u) => row(`Pemakaian bahan baku · ${ledger.label(u.account)}`, u.value, { sign: "+" }))}
-            {!c.usage.length && row("Pemakaian bahan baku", 0, { sign: "+", note: "Belum ada stok keluar (pemakaian) bulan ini." })}
-            {c.costs.map((x) => row(`Biaya produksi · ${ledger.label(x.account)}`, x.amount, { sign: "+", note: x.to !== x.account ? `dialokasikan lewat ${x.to}` : undefined }))}
-            {row("Total biaya produksi", c.usageTotal + c.costsTotal, { strong: true })}
-            {row("Barang dalam proses awal bulan", c.wipBegin, { sign: "+" })}
-            {row("Barang dalam proses akhir bulan", c.wipEnd, { sign: "−" })}
-            {row("Barang selesai diproduksi", c.manufactured, { strong: true })}
-            {row("Barang jadi awal bulan", c.fgBegin, { sign: "+" })}
-            {row("Barang jadi akhir bulan", c.fgEnd, { sign: "−" })}
-            {row("Harga pokok penjualan (HPP)", c.cogs, { strong: true })}
+            {c.usage.map((u) => row(`${t("Pemakaian bahan baku")} · ${ledger.label(u.account)}`, u.value, { sign: "+" }))}
+            {!c.usage.length && row(t("Pemakaian bahan baku"), 0, { sign: "+", note: t("Belum ada stok keluar (pemakaian) bulan ini.") })}
+            {c.costs.map((x) => row(`${t("Biaya produksi")} · ${ledger.label(x.account)}`, x.amount, { sign: "+", note: x.to !== x.account ? t("dialokasikan lewat {account}", { account: x.to }) : undefined }))}
+            {row(t("Total biaya produksi"), c.usageTotal + c.costsTotal, { strong: true })}
+            {row(t("Barang dalam proses awal bulan"), c.wipBegin, { sign: "+" })}
+            {row(t("Barang dalam proses akhir bulan"), c.wipEnd, { sign: "−" })}
+            {row(t("Barang selesai diproduksi"), c.manufactured, { strong: true })}
+            {row(t("Barang jadi awal bulan"), c.fgBegin, { sign: "+" })}
+            {row(t("Barang jadi akhir bulan"), c.fgEnd, { sign: "−" })}
+            {row(t("Harga pokok penjualan (HPP)"), c.cogs, { strong: true })}
           </tbody>
         </table>
       </div>
@@ -146,18 +148,18 @@ export default function CogsPage() {
             journal={posted}
             label={ledger.label}
             busy={busy}
-            onCancel={(j) => confirm(`Batalkan HPP ${month}?`) && run(() => cancelJournal(j.id), (n) => `HPP ${n} dibatalkan.`)}
+            onCancel={(j) => confirm(t("Batalkan HPP {month}?", { month })) && run(() => cancelJournal(j.id), (n) => t("HPP {month} dibatalkan.", { month: n }))}
           />
         </div>
       ) : (
         <Button
           className="w-fit"
-          onClick={() => run(() => postCogs(all), (n) => `HPP ${n} diposting.`)}
+          onClick={() => run(() => postCogs(all), (n) => t("HPP {month} diposting.", { month: n }))}
           disabled={busy || loading || filter.filtered || all.problems.length > 0 || !all.lines.length}
-          title={filter.filtered ? "Kosongkan pilihan rekening / jurnal untuk memposting" : undefined}
+          title={filter.filtered ? t("Kosongkan pilihan rekening / jurnal untuk memposting") : undefined}
         >
           <BookCheckIcon />
-          Posting HPP {month}
+          {t("Posting HPP {month}", { month })}
         </Button>
       )}
     </div>

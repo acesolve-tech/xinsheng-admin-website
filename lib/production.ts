@@ -3,6 +3,7 @@ import writeXlsxFile from "write-excel-file/browser"
 import { withBusy } from "@/lib/busy"
 import { transaction, type Writer } from "@/lib/db"
 import { auth } from "@/lib/firebase"
+import { t } from "@/lib/i18n"
 
 /**
  * Shared pieces of the Gudang production flow (docs/GUDANG.md: Extruder → Loom → Laminasi → Packing):
@@ -12,7 +13,13 @@ import { auth } from "@/lib/firebase"
 
 export const SHIFTS = ["A", "B", "A&B"] as const
 export type Shift = (typeof SHIFTS)[number]
-export const SHIFT_OPTIONS = SHIFTS.map((s) => ({ value: s, label: `Shift ${s}` }))
+// `label` is a getter so it follows the UI language (lib/i18n) wherever the options are shown.
+export const SHIFT_OPTIONS = SHIFTS.map((s) => ({
+  value: s,
+  get label() {
+    return t("Shift {s}", { s })
+  },
+}))
 
 /** Department codes used by the production pages (`departments/{code}`); "Tambah departemen produksi" adds them. */
 export const PRODUCTION_DEPARTMENTS = [
@@ -40,7 +47,7 @@ export function formatDocNumber(prefix: string, date: string, seq: number) {
 
 /** Next number for a prefix and month, from `counters/{PREFIX-YYYY-MM}` = { last }; call inside the save's transaction. */
 export async function nextNumber(w: Writer, prefix: string, date: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("Tanggal wajib diisi.")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(t("Tanggal wajib diisi."))
   const id = `${prefix}-${date.slice(0, 7)}`
   const last = (await w.get<{ last: number }>("counters", id))?.last ?? 0
   await w.set("counters", id, { last: last + 1 }, { silent: true })
@@ -76,7 +83,7 @@ export const productionSettings = (saved?: Partial<ProductionSettings> | null): 
 })
 
 export function saveProductionSettings(settings: ProductionSettings) {
-  if (!(settings.extruderTarget > 0)) throw new Error("Target harian harus lebih dari 0.")
+  if (!(settings.extruderTarget > 0)) throw new Error(t("Target harian harus lebih dari 0."))
   return transaction((w) => w.set(SETTINGS, PRODUCTION_SETTINGS, { extruderTarget: settings.extruderTarget }))
 }
 
@@ -86,7 +93,7 @@ export type ExportColumn<T> = { header: string; value: (row: T) => string | numb
 export function exportRows<T>(fileName: string, sheet: string, columns: ExportColumn<T>[], rows: T[]) {
   const header = columns.map((c) => ({ value: c.header, fontWeight: "bold" as const }))
   const data = rows.map((r) => columns.map((c) => c.value(r) ?? null))
-  return withBusy("Menyiapkan Excel…", () =>
+  return withBusy(t("Menyiapkan Excel…"), () =>
     writeXlsxFile([{ data: [header, ...data], sheet, columns: columns.map((c) => ({ width: c.width ?? 14 })), stickyRowsCount: 1 }]).toFile(fileName)
   )
 }

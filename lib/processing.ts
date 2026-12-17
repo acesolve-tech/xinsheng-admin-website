@@ -1,6 +1,7 @@
 import { transaction } from "@/lib/db"
 import { INVENTORY_ITEMS, move, round3, type InventoryItem } from "@/lib/inventory"
 import { nextNumber, savedBy, type SavedBy } from "@/lib/production"
+import { t } from "@/lib/i18n"
 
 /**
  * Cuci (washing, CC/…) and Recycle (RC/…), client: Laporan_Bahan_Baku · HASIL CUCI / RECYCLE,
@@ -53,13 +54,13 @@ export function cleanItemFor(dirty: InventoryItem | undefined, items: InventoryI
 }
 
 export function saveProcessing(f: ProcessInput) {
-  if (!f.type) throw new Error("Pilih jenis: Cuci atau Recycle.")
-  if (!f.dirty) throw new Error("Pilih bahan kotor.")
-  if (!f.clean) throw new Error("Pilih bahan bersih.")
-  if (f.dirty === f.clean) throw new Error("Bahan bersih tidak boleh sama dengan bahan kotor.")
-  if (!(f.dirtyKg && f.dirtyKg > 0)) throw new Error("Kg bahan kotor harus lebih dari 0.")
-  if (!(f.cleanKg && f.cleanKg > 0)) throw new Error("Kg bahan bersih harus lebih dari 0.")
-  if (f.cleanKg > f.dirtyKg) throw new Error("Kg bersih tidak boleh melebihi kg kotor.")
+  if (!f.type) throw new Error(t("Pilih jenis: Cuci atau Recycle."))
+  if (!f.dirty) throw new Error(t("Pilih bahan kotor."))
+  if (!f.clean) throw new Error(t("Pilih bahan bersih."))
+  if (f.dirty === f.clean) throw new Error(t("Bahan bersih tidak boleh sama dengan bahan kotor."))
+  if (!(f.dirtyKg && f.dirtyKg > 0)) throw new Error(t("Kg bahan kotor harus lebih dari 0."))
+  if (!(f.cleanKg && f.cleanKg > 0)) throw new Error(t("Kg bahan bersih harus lebih dari 0."))
+  if (f.cleanKg > f.dirtyKg) throw new Error(t("Kg bersih tidak boleh melebihi kg kotor."))
   const { kg, pct } = shrinkageOf(f.dirtyKg, f.cleanKg)!
   const type = f.type
   return transaction(async (w) => {
@@ -70,7 +71,7 @@ export function saveProcessing(f: ProcessInput) {
     // Out before in, so the clean item comes after its dirty input (lib/costing.ts).
     const dirty = await move(w, { item: f.dirty, in: 0, out: f.dirtyKg! }, { date: f.date, note: `${label} ${number}`, batch: id, kind: type, ref })
     const clean = await w.get<InventoryItem>(INVENTORY_ITEMS, f.clean)
-    if (!clean) throw new Error("Bahan bersih tidak ditemukan.")
+    if (!clean) throw new Error(t("Bahan bersih tidak ditemukan."))
     await move(w, { item: f.clean, in: f.cleanKg!, out: 0 }, { date: f.date, note: `Hasil ${label.toLowerCase()} ${number}`, batch: id, kind: type, ref })
     const run: Omit<ProcessRun, "id"> = {
       number,

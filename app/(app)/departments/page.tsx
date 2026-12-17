@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input"
 import { useCollection } from "@/hooks/use-collection"
 import { DEPARTMENTS, addProductionDepartments, saveDepartment, type Department } from "@/lib/departments"
 import { INVENTORY_ITEMS, type InventoryItem } from "@/lib/inventory"
+import { t } from "@/lib/i18n"
 
 export default function DepartmentsPage() {
   const departments = useCollection<Department>(DEPARTMENTS, { orderBy: "code" })
@@ -27,27 +28,27 @@ export default function DepartmentsPage() {
   const shown = departments.data.filter((d) => showInactive || d.active !== false)
 
   const columns: Column<Department>[] = [
-    { header: "Kode", cell: (d) => <span className="font-medium">{d.code}</span> },
-    { header: "Nama", cell: (d) => d.name },
+    { header: t("Kode"), cell: (d) => <span className="font-medium">{d.code}</span> },
+    { header: t("Nama"), cell: (d) => d.name },
     {
-      header: "Bahan baku",
+      header: t("Bahan baku"),
       cell: (d) =>
         used.get(d.code) ? (
           <Link className="underline underline-offset-4" href={`/inventory?department=${encodeURIComponent(d.code)}`}>
-            {used.get(d.code)} bahan baku
+            {t("{n} bahan baku", { n: used.get(d.code) })}
           </Link>
         ) : (
           <span className="text-muted-foreground">0</span>
         ),
       className: "text-right tabular-nums",
     },
-    { header: "Status", cell: (d) => d.active === false && <Badge variant="outline">Nonaktif</Badge> },
+    { header: t("Status"), cell: (d) => d.active === false && <Badge variant="outline">{t("Nonaktif")}</Badge> },
     {
       header: "",
       cell: (d) => (
-        <Button size="sm" variant="outline" onClick={() => setEditing(d)} aria-label={`Ubah ${d.code}`}>
+        <Button size="sm" variant="outline" onClick={() => setEditing(d)} aria-label={t("Ubah {code}", { code: d.code })}>
           <PencilIcon />
-          Ubah
+          {t("Ubah")}
         </Button>
       ),
     },
@@ -58,34 +59,34 @@ export default function DepartmentsPage() {
       <div className="flex flex-wrap items-center gap-2">
         <Field orientation="horizontal" className="w-auto">
           <Checkbox id="inactive" checked={showInactive} onCheckedChange={setShowInactive} />
-          <FieldLabel htmlFor="inactive">Tampilkan nonaktif</FieldLabel>
+          <FieldLabel htmlFor="inactive">{t("Tampilkan nonaktif")}</FieldLabel>
         </Field>
-        <span className="text-sm text-muted-foreground">{shown.length} departemen</span>
+        <span className="text-sm text-muted-foreground">{t("{n} departemen", { n: shown.length })}</span>
         <Button
           variant="outline"
           className="ml-auto"
           onClick={async () => {
             try {
               const added = await addProductionDepartments()
-              toast.success(added.length ? `Departemen ${added.join(", ")} ditambahkan.` : "Departemen produksi sudah lengkap.")
+              toast.success(added.length ? t("Departemen {codes} ditambahkan.", { codes: added.join(", ") }) : t("Departemen produksi sudah lengkap."))
             } catch (err) {
               toast.error(err instanceof Error ? err.message : String(err))
             }
           }}
         >
           <FactoryIcon />
-          Tambah departemen produksi
+          {t("Tambah departemen produksi")}
         </Button>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon />
-          Tambah departemen
+          {t("Tambah departemen")}
         </Button>
       </div>
       <DataTable
         columns={columns}
         {...departments}
         data={shown}
-        empty="Belum ada departemen."
+        empty={t("Belum ada departemen.")}
         rowClassName={(d) => (d.active === false ? "text-muted-foreground" : undefined)}
       />
 
@@ -109,12 +110,12 @@ function DepartmentForm({ department, taken, onDone }: { department: Department 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const c = code.trim().toUpperCase()
-    if (!department && taken.has(c)) return setError(`Kode ${c} sudah ada.`)
+    if (!department && taken.has(c)) return setError(t("Kode {code} sudah ada.", { code: c }))
     setError(null)
     setBusy(true)
     try {
       await saveDepartment({ code: c, name, active }, !department)
-      toast.success(`Departemen ${c} ${department ? "disimpan" : "ditambahkan"}.`)
+      toast.success(department ? t("Departemen {code} disimpan.", { code: c }) : t("Departemen {code} ditambahkan.", { code: c }))
       onDone()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -125,30 +126,30 @@ function DepartmentForm({ department, taken, onDone }: { department: Department 
   return (
     <form onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>{department ? `Ubah departemen ${department.code}` : "Tambah departemen"}</DialogTitle>
+        <DialogTitle>{department ? t("Ubah departemen {code}", { code: department.code }) : t("Tambah departemen")}</DialogTitle>
       </DialogHeader>
       <div className="my-6 flex flex-col gap-4">
         <Field>
-          <FieldLabel htmlFor="code">Kode</FieldLabel>
+          <FieldLabel htmlFor="code">{t("Kode")}</FieldLabel>
           <Input id="code" value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="LOOM" disabled={!!department} required />
-          {!department && <FieldDescription>Tidak bisa diubah setelah disimpan.</FieldDescription>}
+          {!department && <FieldDescription>{t("Tidak bisa diubah setelah disimpan.")}</FieldDescription>}
         </Field>
         <Field>
-          <FieldLabel htmlFor="name">Nama</FieldLabel>
+          <FieldLabel htmlFor="name">{t("Nama")}</FieldLabel>
           <Input id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Loom 织布" required />
         </Field>
         {department && (
           <Field orientation="horizontal">
             <Checkbox id="active" checked={active} onCheckedChange={setActive} />
-            <FieldLabel htmlFor="active">Aktif</FieldLabel>
+            <FieldLabel htmlFor="active">{t("Aktif")}</FieldLabel>
           </Field>
         )}
         {error && <FieldError>{error}</FieldError>}
       </div>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" type="button" />}>Batal</DialogClose>
+        <DialogClose render={<Button variant="outline" type="button" />}>{t("Batal")}</DialogClose>
         <Button type="submit" disabled={busy}>
-          {busy ? "Menyimpan…" : "Simpan"}
+          {busy ? t("Menyimpan…") : t("Simpan")}
         </Button>
       </DialogFooter>
     </form>
