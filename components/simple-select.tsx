@@ -11,6 +11,7 @@ import {
   ComboboxValue,
 } from "@/components/ui/combobox"
 import { cn } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 type Option = { value: string; label: string }
 
@@ -28,7 +29,7 @@ type Props = {
  * Single-choice dropdown from a list of options: opens a search box above a scrollable list.
  * `required` shows the * on its FieldLabel.
  */
-export function SimpleSelect({ id, value, onChange, options, placeholder = "Pilih…", required, disabled }: Props) {
+export function SimpleSelect({ id, value, onChange, options, placeholder, required, disabled }: Props) {
   const selected = options.find((o) => o.value === value) ?? null
 
   return (
@@ -49,12 +50,12 @@ export function SimpleSelect({ id, value, onChange, options, placeholder = "Pili
         )}
       >
         <span className={cn("truncate", !selected && "text-muted-foreground")}>
-          <ComboboxValue>{(o: Option | null) => o?.label ?? placeholder}</ComboboxValue>
+          <ComboboxValue>{(o: Option | null) => o?.label ?? placeholder ?? t("Pilih…")}</ComboboxValue>
         </span>
       </ComboboxTrigger>
       <ComboboxContent className="min-w-(--anchor-width)">
-        <ComboboxInput placeholder="Cari…" showTrigger={false} aria-label="Cari pilihan" />
-        <ComboboxEmpty>Tidak ditemukan.</ComboboxEmpty>
+        <ComboboxInput placeholder={t("Cari…")} showTrigger={false} aria-label={t("Cari pilihan")} />
+        <ComboboxEmpty>{t("Tidak ditemukan.")}</ComboboxEmpty>
         <ComboboxList>
           {(o: Option) => (
             <ComboboxItem key={o.value} value={o}>

@@ -4,6 +4,7 @@ import writeXlsxFile from "write-excel-file/browser"
 
 import { ACCOUNTS, ACCOUNT_TYPES, guessType, type Account, type AccountType, type NormalBalance } from "@/lib/accounts"
 import { transaction } from "@/lib/db"
+import { t } from "@/lib/i18n"
 
 /**
  * Daftar akun import from the client's COA workbook: no header row, column A the 6-digit number,
@@ -54,7 +55,7 @@ export type ParsedCoa = { rows: CoaRow[]; skipped: { row: number; reason: string
 const text = (c: Cell | undefined) => (c == null ? "" : String(c).replace(/\s+/g, " ").trim())
 
 export async function readCoa(file: File): Promise<CoaSheet[]> {
-  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy(t("Membaca file…"), () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 /** Number of rows with a 6-digit account number in column A. */
@@ -78,27 +79,27 @@ export function buildCoa(cells: Cell[][], existing: Account[]): ParsedCoa {
       accountGroup = b || c
       return
     }
-    if (!/^\d{6}$/.test(a)) return skipped.push({ row, reason: `"${a}" bukan nomor akun 6 digit` })
+    if (!/^\d{6}$/.test(a)) return skipped.push({ row, reason: t("\"{value}\" bukan nomor akun 6 digit", { value: a }) })
 
     const warnings: string[] = []
     let error: string | undefined
-    if (!b && !c) error = "Nama kosong"
-    if (!accountGroup) warnings.push("Tidak ada judul grup di atasnya")
-    if (seen.has(a)) error = `Nomor ${a} sudah ada di baris ${seen.get(a)}`
+    if (!b && !c) error = t("Nama kosong")
+    if (!accountGroup) warnings.push(t("Tidak ada judul grup di atasnya"))
+    if (seen.has(a)) error = t("Nomor {code} sudah ada di baris {row}", { code: a, row: seen.get(a) })
     else seen.set(a, row)
 
     const old = saved.get(a)
     const guessed = guessType(a)
     // A saved account keeps its type; the guess only fills one that is missing.
     const type = old?.type ?? guessed
-    if (!type) warnings.push(`Tipe tidak bisa ditebak dari digit ${a[0]}, isi manual nanti`)
+    if (!type) warnings.push(t("Tipe tidak bisa ditebak dari digit {digit}, isi manual nanti", { digit: a[0] }))
 
     // Without an Indonesian name or group heading the saved one stays; a new account takes the English one.
-    if (!c && b && !old?.nameId) warnings.push("Nama Indonesia kosong, memakai nama Inggris")
+    if (!c && b && !old?.nameId) warnings.push(t("Nama Indonesia kosong, memakai nama Inggris"))
     const next = { nameEn: b || c, nameId: c || old?.nameId || b, group: groupId || old?.group || accountGroup, accountGroup }
     const labels = { nameEn: "nama Inggris", nameId: "nama Indonesia", group: "grup", accountGroup: "grup Excel" } as const
-    const changes: string[] = old ? (Object.keys(next) as (keyof typeof next)[]).filter((k) => (old[k] ?? "") !== next[k]).map((k) => labels[k]) : []
-    if (old && !old.type && type) changes.push("tipe")
+    const changes: string[] = old ? (Object.keys(next) as (keyof typeof next)[]).filter((k) => (old[k] ?? "") !== next[k]).map((k) => t(labels[k])) : []
+    if (old && !old.type && type) changes.push(t("tipe"))
 
     rows.push({
       row,

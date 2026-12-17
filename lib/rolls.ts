@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n"
 import { transaction } from "@/lib/db"
 import { INVENTORY_ITEMS, move, round3, type InventoryItem } from "@/lib/inventory"
 import { nextNumber, savedBy, type SavedBy, type Shift } from "@/lib/production"
@@ -90,16 +91,16 @@ export type RollInput = { date: string; grade: string; machine: string; kg: numb
 
 /** Saves a new roll with the next roll number, status "Di stok". Returns the number. */
 export function saveRoll(form: RollInput) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) throw new Error("Tanggal wajib diisi.")
-  if (!form.grade) throw new Error("Pilih grade kain.")
-  if (!form.machine) throw new Error("Pilih nomor mesin.")
-  if (!(form.kg && form.kg > 0) || !(form.metres && form.metres > 0)) throw new Error("Kg dan meter harus lebih dari 0.")
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.date)) throw new Error(t("Tanggal wajib diisi."))
+  if (!form.grade) throw new Error(t("Pilih grade kain."))
+  if (!form.machine) throw new Error(t("Pilih nomor mesin."))
+  if (!(form.kg && form.kg > 0) || !(form.metres && form.metres > 0)) throw new Error(t("Kg dan meter harus lebih dari 0."))
   const kg = form.kg
   const metres = form.metres
   return transaction(async (w) => {
     const number = ((await w.get<{ last: number }>("counters", COUNTER))?.last ?? 0) + 1
     await w.set("counters", COUNTER, { last: number }, { silent: true })
-    if (await w.get(ROLLS, String(number))) throw new Error(`Roll ${number} sudah ada.`)
+    if (await w.get(ROLLS, String(number))) throw new Error(t("Roll {number} sudah ada.", { number }))
     const roll: Omit<Roll, "id"> = {
       number,
       date: form.date,
@@ -123,10 +124,10 @@ export function saveRoll(form: RollInput) {
 
 /** Only while in stock; the roll stays in the list, marked cancelled. */
 export function cancelRoll(id: string, reason: string) {
-  if (!reason.trim()) throw new Error("Alasan wajib diisi.")
+  if (!reason.trim()) throw new Error(t("Alasan wajib diisi."))
   return transaction(async (w) => {
     const roll = await w.get<Roll>(ROLLS, id)
-    if (roll?.status !== "instock") throw new Error(`Roll ${id} tidak di stok; hanya roll di stok yang bisa dibatalkan.`)
+    if (roll?.status !== "instock") throw new Error(t("Roll {id} tidak di stok; hanya roll di stok yang bisa dibatalkan.", { id }))
     await w.update(ROLLS, id, { status: "cancelled", cancelReason: reason.trim() })
   })
 }
@@ -157,25 +158,25 @@ export type LaminasiInput = { date: string; shift: Shift | ""; rolls: string[]; 
 /** Laminasi takes rolls in stock (and optionally material). Returns the LAM number. */
 export function takeRolls(f: LaminasiInput) {
   const unique = [...new Set(f.rolls)]
-  if (!unique.length) throw new Error("Pilih minimal satu roll.")
-  if (!f.shift) throw new Error("Pilih shift.")
-  if (unique.length > MAX_ROLLS_PER_ISSUE) throw new Error(`Maksimal ${MAX_ROLLS_PER_ISSUE} roll sekali simpan.`)
-  if (f.material && !(f.materialKg && f.materialKg > 0)) throw new Error("Isi kg bahan Laminasi, atau kosongkan bahannya.")
-  if (!f.material && f.materialKg) throw new Error("Pilih bahan Laminasi untuk kg yang diisi.")
+  if (!unique.length) throw new Error(t("Pilih minimal satu roll."))
+  if (!f.shift) throw new Error(t("Pilih shift."))
+  if (unique.length > MAX_ROLLS_PER_ISSUE) throw new Error(t("Maksimal {n} roll sekali simpan.", { n: MAX_ROLLS_PER_ISSUE }))
+  if (f.material && !(f.materialKg && f.materialKg > 0)) throw new Error(t("Isi kg bahan Laminasi, atau kosongkan bahannya."))
+  if (!f.material && f.materialKg) throw new Error(t("Pilih bahan Laminasi untuk kg yang diisi."))
   const shift = f.shift
   return transaction(async (w) => {
     const rolls: Roll[] = []
     for (const id of unique) {
       const roll = await w.get<Roll>(ROLLS, id)
-      if (!roll) throw new Error(`Roll ${id} tidak ditemukan.`)
-      if (roll.status !== "instock") throw new Error(`Roll ${id} tidak di stok (${ROLL_STATUS[roll.status] ?? roll.status}).`)
-      if (f.date < roll.date) throw new Error(`Roll ${id} baru keluar dari loom tanggal ${roll.date}; tanggal laminasi tidak boleh lebih awal.`)
+      if (!roll) throw new Error(t("Roll {id} tidak ditemukan.", { id }))
+      if (roll.status !== "instock") throw new Error(t("Roll {id} tidak di stok ({status}).", { id, status: t(ROLL_STATUS[roll.status] ?? roll.status) }))
+      if (f.date < roll.date) throw new Error(t("Roll {id} baru keluar dari loom tanggal {date}; tanggal laminasi tidak boleh lebih awal.", { id, date: roll.date }))
       rolls.push({ ...roll, id })
     }
     let materialItem: InventoryItem | undefined
     if (f.material) {
       materialItem = await w.get<InventoryItem>(INVENTORY_ITEMS, f.material)
-      if (!materialItem || !isLaminasiItem(materialItem)) throw new Error("Bahan bukan bahan baku departemen Laminasi.")
+      if (!materialItem || !isLaminasiItem(materialItem)) throw new Error(t("Bahan bukan bahan baku departemen Laminasi."))
     }
     const id = w.newId(LAMINASI_ISSUES)
     const number = await nextNumber(w, "LAM", f.date)
@@ -202,13 +203,13 @@ export function takeRolls(f: LaminasiInput) {
 
 /** Puts the rolls back in stock and the material back (opposite movement); refused when a roll has moved on. */
 export function cancelLaminasi(id: string, reason: string) {
-  if (!reason.trim()) throw new Error("Alasan wajib diisi.")
+  if (!reason.trim()) throw new Error(t("Alasan wajib diisi."))
   return transaction(async (w) => {
     const issue = await w.get<LaminasiIssue>(LAMINASI_ISSUES, id)
-    if (!issue || issue.status !== "taken") throw new Error("Pengambilan ini sudah dibatalkan.")
+    if (!issue || issue.status !== "taken") throw new Error(t("Pengambilan ini sudah dibatalkan."))
     for (const r of issue.rolls) {
       const roll = await w.get<Roll>(ROLLS, r.id)
-      if (roll?.status !== "issued" || roll.issue !== id) throw new Error(`Roll ${r.id} sudah berubah; tidak bisa dikembalikan.`)
+      if (roll?.status !== "issued" || roll.issue !== id) throw new Error(t("Roll {id} sudah berubah; tidak bisa dikembalikan.", { id: r.id }))
     }
     for (const r of issue.rolls) await w.update(ROLLS, r.id, { status: "instock", issueDate: "", destination: "", issue: "", issueNumber: "" })
     if (issue.material)
@@ -221,12 +222,12 @@ const MASTER_CODE = /^[A-Z0-9][A-Z0-9._-]*$/
 
 export function saveGrade(input: Omit<ClothGrade, "id">, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
-  if (!MASTER_CODE.test(code)) throw new Error("Kode hanya boleh huruf, angka, titik, garis bawah dan strip.")
+  if (!MASTER_CODE.test(code)) throw new Error(t("Kode hanya boleh huruf, angka, titik, garis bawah dan strip."))
   const data = { ...input, code, name: input.name.trim() }
   return transaction(async (w) => {
     const current = await w.get(CLOTH_GRADES, code)
-    if (isNew && current) throw new Error(`Grade ${code} sudah ada.`)
-    if (!isNew && !current) throw new Error(`Grade ${code} tidak ditemukan.`)
+    if (isNew && current) throw new Error(t("Grade {code} sudah ada.", { code }))
+    if (!isNew && !current) throw new Error(t("Grade {code} tidak ditemukan.", { code }))
     await (isNew ? w.set(CLOTH_GRADES, code, data) : w.update(CLOTH_GRADES, code, data))
   })
 }
@@ -246,12 +247,12 @@ export function addStandardGrades() {
 
 export function saveLoom(input: Omit<Loom, "id">, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
-  if (!MASTER_CODE.test(code)) throw new Error("Nomor mesin hanya boleh huruf, angka, titik, garis bawah dan strip.")
+  if (!MASTER_CODE.test(code)) throw new Error(t("Nomor mesin hanya boleh huruf, angka, titik, garis bawah dan strip."))
   const data = { ...input, code, name: input.name.trim() }
   return transaction(async (w) => {
     const current = await w.get(LOOMS, code)
-    if (isNew && current) throw new Error(`Mesin ${code} sudah ada.`)
-    if (!isNew && !current) throw new Error(`Mesin ${code} tidak ditemukan.`)
+    if (isNew && current) throw new Error(t("Mesin {code} sudah ada.", { code }))
+    if (!isNew && !current) throw new Error(t("Mesin {code} tidak ditemukan.", { code }))
     await (isNew ? w.set(LOOMS, code, data) : w.update(LOOMS, code, data))
   })
 }

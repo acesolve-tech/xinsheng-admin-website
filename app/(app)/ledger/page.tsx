@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { useLedger } from "@/hooks/use-ledger"
 import { round2 } from "@/lib/bank-book"
+import { t } from "@/lib/i18n"
 import { SOURCE_LABELS, type Journal } from "@/lib/journal"
 import { netByAccount, nextMonth, signed } from "@/lib/ledger"
 import { formatDay, formatNumber, today } from "@/lib/utils"
@@ -58,35 +59,35 @@ function Ledger() {
   const credit = round2(lines.reduce((s, l) => s + l.credit, 0))
   const rows: Row[] = code
     ? [
-        { id: "open", date: "", description: "", debit: 0, credit: 0, balance: opening, total: "Saldo awal" },
+        { id: "open", date: "", description: "", debit: 0, credit: 0, balance: opening, total: t("Saldo awal") },
         ...lines,
-        { id: "close", date: "", description: "", debit, credit, balance, total: "Saldo akhir" },
+        { id: "close", date: "", description: "", debit, credit, balance, total: t("Saldo akhir") },
       ]
     : []
 
   const columns: Column<Row>[] = [
-    { header: "Tanggal", cell: (r) => (r.total ? <span className="font-medium">{r.total}</span> : formatDay(r.date)) },
+    { header: t("Tanggal"), cell: (r) => (r.total ? <span className="font-medium">{r.total}</span> : formatDay(r.date)) },
     {
-      header: "Jurnal",
+      header: t("Jurnal"),
       cell: (r) =>
         r.journal && (
           <div className="flex flex-col items-start gap-1">
             <span className="font-medium whitespace-nowrap">{r.journal.number}</span>
-            <Badge variant="outline">{SOURCE_LABELS[r.journal.source.kind]}</Badge>
+            <Badge variant="outline">{t(SOURCE_LABELS[r.journal.source.kind])}</Badge>
           </div>
         ),
     },
-    { header: "Keterangan", cell: (r) => <span className="whitespace-normal">{r.description}</span> },
-    { header: "Debit", cell: (r) => (r.debit ? formatNumber(r.debit) : ""), className: "text-right tabular-nums" },
-    { header: "Kredit", cell: (r) => (r.credit ? formatNumber(r.credit) : ""), className: "text-right tabular-nums" },
-    { header: "Saldo", cell: (r) => formatNumber(show(r.balance)), className: "text-right font-medium tabular-nums" },
+    { header: t("Keterangan"), cell: (r) => <span className="whitespace-normal">{r.description}</span> },
+    { header: t("Debit"), cell: (r) => (r.debit ? formatNumber(r.debit) : ""), className: "text-right tabular-nums" },
+    { header: t("Kredit"), cell: (r) => (r.credit ? formatNumber(r.credit) : ""), className: "text-right tabular-nums" },
+    { header: t("Saldo"), cell: (r) => formatNumber(show(r.balance)), className: "text-right font-medium tabular-nums" },
     {
       header: "",
       cell: (r) =>
         r.journal && (
-          <Button size="sm" variant="outline" onClick={() => setViewing(r.journal!.id)} aria-label={`Lihat ${r.journal.number}`}>
+          <Button size="sm" variant="outline" onClick={() => setViewing(r.journal!.id)} aria-label={t("Lihat {number}", { number: r.journal.number })}>
             <EyeIcon />
-            Lihat
+            {t("Lihat")}
           </Button>
         ),
     },
@@ -101,17 +102,17 @@ function Ledger() {
             value={code}
             onChange={(c) => router.replace(c ? `/ledger?account=${c}` : "/ledger")}
             options={ledger.accounts.map((a) => ({ value: a.code, label: `${a.code} · ${a.nameId}` }))}
-            placeholder={ledger.loading ? "Memuat…" : "Pilih akun"}
+            placeholder={ledger.loading ? t("Memuat…") : t("Pilih akun")}
           />
         </div>
-        <span className="text-sm text-muted-foreground">dari</span>
+        <span className="text-sm text-muted-foreground">{t("dari")}</span>
         <MonthPicker month={from} onChange={setFrom} />
-        <span className="text-sm text-muted-foreground">sampai</span>
+        <span className="text-sm text-muted-foreground">{t("sampai")}</span>
         <MonthPicker month={to} onChange={setTo} />
       </div>
       {account && (
         <p className="text-sm text-muted-foreground">
-          Saldo normal {account.normalBalance === "credit" ? "kredit" : "debit"}: saldo positif = {account.normalBalance === "credit" ? "kredit" : "debit"}.
+          {t(account.normalBalance === "credit" ? "Saldo normal kredit: saldo positif = kredit." : "Saldo normal debit: saldo positif = debit.")}
         </p>
       )}
       <DataTable
@@ -119,7 +120,7 @@ function Ledger() {
         data={rows}
         loading={ledger.loading}
         error={ledger.error}
-        empty="Pilih akun."
+        empty={t("Pilih akun.")}
         rowClassName={(r) => (r.total ? "bg-brand-soft/60 font-medium text-brand" : undefined)}
       />
       <Dialog open={!!viewing} onOpenChange={(o) => !o && setViewing(null)}>

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react"
 import { CircleHelpIcon, XIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
 import { PAGE_GUIDES } from "@/lib/page-guides"
 
 /** Hidden guides are remembered per page in this browser only (a convenience, not data). */
@@ -51,7 +52,7 @@ export function GuideToggle({ path }: { path: string }) {
   return (
     <Button variant="outline" size="sm" className="ml-auto" onClick={() => setHidden(path, false)}>
       <CircleHelpIcon />
-      Panduan
+      {t("Panduan")}
     </Button>
   )
 }
@@ -65,14 +66,14 @@ export function PageGuide({ path }: { path: string }) {
     <section className="relative flex flex-col gap-2 rounded-xl border border-brand/20 bg-brand-soft/50 p-4 pr-12 text-sm">
       <div className="flex items-start gap-2 font-medium text-brand">
         <CircleHelpIcon className="mt-0.5 size-4 shrink-0" />
-        <p>{guide.purpose}</p>
+        <p>{t(guide.purpose)}</p>
       </div>
       <ol className="ml-6 list-decimal space-y-1 text-foreground/80 marker:text-brand">
         {guide.steps.map((s) => (
-          <li key={s}>{s}</li>
+          <li key={s}>{t(s)}</li>
         ))}
       </ol>
-      <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" onClick={() => setHidden(path, true)} aria-label="Sembunyikan panduan" title="Sembunyikan panduan">
+      <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2" onClick={() => setHidden(path, true)} aria-label={t("Sembunyikan panduan")} title={t("Sembunyikan panduan")}>
         <XIcon />
       </Button>
     </section>

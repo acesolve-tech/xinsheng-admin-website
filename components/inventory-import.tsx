@@ -17,6 +17,7 @@ import type { Department } from "@/lib/departments"
 import type { InventoryItem } from "@/lib/inventory"
 import { ITEM_CHUNK, ITEM_COLUMNS, buildItems, downloadItemTemplate, readItems, saveItems, type ItemRow, type ItemSheet } from "@/lib/inventory-import"
 import { cn, formatNumber, today } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 /** Workbook → pick one sheet → preview → new items (with opening stock) and unit/group of existing ones. */
 export function InventoryImport({
@@ -64,7 +65,7 @@ export function InventoryImport({
     const found = all?.find((s) => s.name === name)
     if (!found) return
     const result = buildItems(found.cells, items, departments, stockAccounts)
-    if (!result.length) return setError(`Tidak ada bahan baku di sheet "${name}".`)
+    if (!result.length) return setError(t("Tidak ada bahan baku di sheet \"{name}\".", { name }))
     setRows(result)
   }
 
@@ -79,12 +80,12 @@ export function InventoryImport({
     let saved = 0
     try {
       for (let i = 0; i < ready.length; i += ITEM_CHUNK) saved += await saveItems(ready.slice(i, i + ITEM_CHUNK), date)
-      toast.success(`${saved} bahan baku dari sheet ${sheet} disimpan.`)
+      toast.success(t("{n} bahan baku dari sheet {sheet} disimpan.", { n: saved, sheet }))
       onDone()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (saved) toast.success(`${saved} bahan baku sudah tersimpan sebelum gagal.`)
-      setError(saved ? `${message} ${saved} bahan baku pertama sudah tersimpan; import lagi untuk sisanya (yang sudah ada tidak dobel).` : message)
+      if (saved) toast.success(t("{n} bahan baku sudah tersimpan sebelum gagal.", { n: saved }))
+      setError(saved ? `${message} ${t("{n} bahan baku pertama sudah tersimpan; import lagi untuk sisanya (yang sudah ada tidak dobel).", { n: saved })}` : message)
     }
     setSaving(false)
   }
@@ -92,10 +93,11 @@ export function InventoryImport({
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Import stok bahan baku</DialogTitle>
+        <DialogTitle>{t("Import stok bahan baku")}</DialogTitle>
         <DialogDescription>
-          Satu baris = satu bahan baku. Bahan baku dicocokkan dari kodenya (atau namanya, untuk bahan baku lama yang belum punya kode): yang baru ditambahkan dengan
-          stok awalnya, yang sudah ada hanya diperbarui nama, satuan dan grupnya (stoknya tidak diubah).
+          {t(
+            "Satu baris = satu bahan baku. Bahan baku dicocokkan dari kodenya (atau namanya, untuk bahan baku lama yang belum punya kode): yang baru ditambahkan dengan stok awalnya, yang sudah ada hanya diperbarui nama, satuan dan grupnya (stoknya tidak diubah)."
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -117,7 +119,7 @@ export function InventoryImport({
                 <td className="border-r border-b bg-muted px-2 py-1 text-center text-muted-foreground">1</td>
                 {ITEM_COLUMNS.map((c) => (
                   <td key={c.col} className={cn("border-r border-b px-2 py-1 font-semibold whitespace-nowrap last:border-r-0", c.required && "bg-black text-white")}>
-                    {c.label}
+                    {t(c.label)}
                   </td>
                 ))}
               </tr>
@@ -132,17 +134,19 @@ export function InventoryImport({
             </tbody>
           </table>
         </div>
-        <p className="text-xs text-muted-foreground">Header hitam wajib diisi. Baris header boleh ada atau tidak. Stok awal boleh kosong (= 0). Departemen boleh kosong, atau diisi kode/nama dari halaman Departemen.</p>
+        <p className="text-xs text-muted-foreground">
+          {t("Header hitam wajib diisi. Baris header boleh ada atau tidak. Stok awal boleh kosong (= 0). Departemen boleh kosong, atau diisi kode/nama dari halaman Departemen.")}
+        </p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => downloadItemTemplate().catch((err) => toast.error(err.message))}>
           <DownloadIcon />
-          Unduh template
+          {t("Unduh template")}
         </Button>
         <Button type="button" onClick={() => input.current?.click()} disabled={saving}>
           <UploadIcon />
-          Unggah file
+          {t("Unggah file")}
         </Button>
         {file && <span className="truncate text-sm text-muted-foreground">{file}</span>}
         <input
@@ -159,8 +163,8 @@ export function InventoryImport({
 
       {sheets && sheets.length > 1 && (
         <Field className="w-full sm:w-96">
-          <FieldLabel htmlFor="sheet">Pilih sheet yang diimport ({sheets.length} sheet di file ini)</FieldLabel>
-          <SimpleSelect id="sheet" value={sheet} onChange={(name) => choose(name)} required placeholder="Pilih sheet" options={sheets.map((s) => ({ value: s.name, label: s.name }))} />
+          <FieldLabel htmlFor="sheet">{t("Pilih sheet yang diimport ({n} sheet di file ini)", { n: sheets.length })}</FieldLabel>
+          <SimpleSelect id="sheet" value={sheet} onChange={(name) => choose(name)} required placeholder={t("Pilih sheet")} options={sheets.map((s) => ({ value: s.name, label: s.name }))} />
         </Field>
       )}
 
@@ -168,9 +172,9 @@ export function InventoryImport({
         <>
           <DataTable
             columns={[
-              { header: "Baris", cell: (r) => r.row, className: "tabular-nums" },
+              { header: t("Baris"), cell: (r) => r.row, className: "tabular-nums" },
               {
-                header: "Bahan baku",
+                header: t("Bahan baku"),
                 cell: (r) => (
                   <div className="whitespace-normal">
                     <div className="font-medium">
@@ -181,10 +185,10 @@ export function InventoryImport({
                   </div>
                 ),
               },
-              { header: "Satuan", cell: (r) => r.unit },
-              { header: "Departemen", cell: (r) => r.department || <span className="text-muted-foreground">—</span> },
+              { header: t("Satuan"), cell: (r) => r.unit },
+              { header: t("Departemen"), cell: (r) => r.department || <span className="text-muted-foreground">—</span> },
               {
-                header: "Stok awal",
+                header: t("Stok awal"),
                 cell: (r) =>
                   r.opening ? (
                     <div>
@@ -196,19 +200,19 @@ export function InventoryImport({
                   ),
                 className: "text-right tabular-nums",
               },
-              { header: "Akun", cell: (r) => r.account || <span className="text-muted-foreground">—</span> },
+              { header: t("Akun"), cell: (r) => r.account || <span className="text-muted-foreground">—</span> },
               {
-                header: "Status",
+                header: t("Status"),
                 cell: (r) => (
                   <div className="flex flex-col items-start gap-1 text-xs whitespace-normal">
                     {r.error ? (
                       <span className="text-destructive">{r.error}</span>
                     ) : r.status === "new" ? (
-                      <Badge variant="success">Baru</Badge>
+                      <Badge variant="success">{t("Baru")}</Badge>
                     ) : r.status === "update" ? (
-                      <Badge variant="brand">Diperbarui: {r.changes.join(", ")}</Badge>
+                      <Badge variant="brand">{t("Diperbarui: {changes}", { changes: r.changes.join(", ") })}</Badge>
                     ) : (
-                      <Badge variant="outline">Sudah sama</Badge>
+                      <Badge variant="outline">{t("Sudah sama")}</Badge>
                     )}
                     {r.warnings.map((w) => (
                       <span key={w} className="text-warning">
@@ -223,29 +227,34 @@ export function InventoryImport({
             data={list.map((r) => ({ ...r, id: String(r.row) }))}
             loading={false}
             error={null}
-            empty="Tidak ada bahan baku."
+            empty={t("Tidak ada bahan baku.")}
             rowClassName={(r) => (ready.some((x) => x.row === r.row) ? undefined : "text-muted-foreground")}
           />
           <div className="flex flex-wrap items-end gap-4">
             {withStock > 0 && (
               <Field className="w-full sm:w-48">
-                <FieldLabel htmlFor="idate">Tanggal stok awal</FieldLabel>
+                <FieldLabel htmlFor="idate">{t("Tanggal stok awal")}</FieldLabel>
                 <Input id="idate" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
               </Field>
             )}
             {count("update") > 0 && (
               <Field orientation="horizontal" className="w-auto">
                 <Checkbox id="updates" checked={withUpdates} onCheckedChange={setWithUpdates} />
-                <FieldLabel htmlFor="updates">Perbarui {count("update")} bahan baku yang sudah ada</FieldLabel>
+                <FieldLabel htmlFor="updates">{t("Perbarui {n} bahan baku yang sudah ada", { n: count("update") })}</FieldLabel>
               </Field>
             )}
           </div>
           <p className="text-sm">
-            {count("new")} bahan baku baru ({withStock} dengan stok awal) · {count("update")} berbeda dengan yang tersimpan · {count("same")} sudah sama
-            {list.some((r) => r.error) && <> · {list.filter((r) => r.error).length} bermasalah (tidak disimpan)</>}
+            {t("{n} bahan baku baru ({stock} dengan stok awal) · {update} berbeda dengan yang tersimpan · {same} sudah sama", {
+              n: count("new"),
+              stock: withStock,
+              update: count("update"),
+              same: count("same"),
+            })}
+            {list.some((r) => r.error) && <> · {t("{n} bermasalah (tidak disimpan)", { n: list.filter((r) => r.error).length })}</>}
           </p>
           <Button className="w-fit" onClick={save} disabled={saving || !ready.length || (withStock > 0 && !date)}>
-            {saving ? "Menyimpan…" : `Simpan ${ready.length} bahan baku`}
+            {saving ? t("Menyimpan…") : t("Simpan {n} bahan baku", { n: ready.length })}
           </Button>
         </>
       )}

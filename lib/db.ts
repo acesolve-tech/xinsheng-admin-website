@@ -9,6 +9,7 @@ import {
 
 import { withBusy } from "@/lib/busy"
 import { auth, db } from "@/lib/firebase"
+import { t } from "@/lib/i18n"
 
 /**
  * Write helpers. Use these instead of Firestore's setDoc/updateDoc/deleteDoc:
@@ -64,7 +65,7 @@ export type Writer = {
  */
 export async function transaction<R>(fn: (w: Writer) => Promise<R>, txOptions: WriteOptions = {}): Promise<R> {
   const user = auth.currentUser
-  if (!user) throw new Error("Belum masuk")
+  if (!user) throw new Error(t("Belum masuk"))
 
   return withBusy("Menyimpan…", () => runTransaction(db, async (tx) => {
     // Firestore needs every read before any write, so writes are queued and applied at the end.
@@ -106,7 +107,7 @@ export async function transaction<R>(fn: (w: Writer) => Promise<R>, txOptions: W
       set: (path, id, data, options) => write(path, id, data, () => tx.set(doc(db, path, id), data), options),
       update: async (path, id, patch, options) => {
         const before = await read(path, id)
-        if (!before) throw new Error(`${id} tidak ditemukan.`)
+        if (!before) throw new Error(t("{id} tidak ditemukan.", { id }))
         await write(path, id, { ...before, ...patch }, () => tx.update(doc(db, path, id), patch), options)
       },
       remove: (path, id, options) => write(path, id, undefined, () => tx.delete(doc(db, path, id)), options),
@@ -122,7 +123,7 @@ export async function transaction<R>(fn: (w: Writer) => Promise<R>, txOptions: W
 /** Creates a document; fails if `id` is taken. Pass `id` to choose it, e.g. a user's UID or a code. */
 export function addRecord(path: string, data: DocumentData, id = doc(collection(db, path)).id) {
   return transaction(async (w) => {
-    if (await w.get(path, id)) throw new Error(`${id} sudah ada.`)
+    if (await w.get(path, id)) throw new Error(t("{id} sudah ada.", { id }))
     await w.set(path, id, data)
     return id
   })

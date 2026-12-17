@@ -25,6 +25,13 @@ export const lastDay = (month: string) => {
   return `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, "0")}`
 }
 
+const exportDayFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" })
+/**
+ * "2026-10-31" → "31 Okt 2026", always Indonesian: for CSV / PDF exports, which stay Indonesian whatever the
+ * UI language (jsPDF's fonts can't draw Chinese). On screen use formatDay.
+ */
+export const exportDay = (date: string) => exportDayFormat.format(new Date(`${date}T00:00`))
+
 /** Net debit − credit per account of the journals dated in [from, to); `skip` leaves one journal out. */
 export function netByAccount(journals: Journal[], from = "", to = "9999", skip?: string) {
   const net = new Map<string, number>()

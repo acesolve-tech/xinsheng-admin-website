@@ -5,6 +5,7 @@ import type { Account } from "@/lib/accounts"
 import type { BankTransaction } from "@/lib/bank-book"
 import { amountOf } from "@/lib/bank-import"
 import { withBusy } from "@/lib/busy"
+import { t } from "@/lib/i18n"
 
 /**
  * Akun lawan import (Jurnal buku bank): fills the contra account of rows already in the bank book, never adds
@@ -78,7 +79,7 @@ export async function downloadContraTemplate(fileName: string, rows: BankTransac
   const list = accounts
     .filter((a) => a.active)
     .map((a) => [{ value: a.code, type: String }, { value: a.nameId }])
-  await withBusy("Membuat file…", () =>
+  await withBusy(t("Membuat file…"), () =>
     writeXlsxFile([
       { data: [header, ...data], sheet: "AKUN LAWAN", columns: CONTRA_COLUMNS.map((c) => ({ width: c.width })), stickyRowsCount: 1 },
       { data: [[{ value: "Nomor akun", fontWeight: "bold" as const }, { value: "Nama akun", fontWeight: "bold" as const }], ...list], sheet: ACCOUNT_SHEET, columns: [{ width: 12 }, { width: 45 }], stickyRowsCount: 1 },
@@ -87,7 +88,7 @@ export async function downloadContraTemplate(fileName: string, rows: BankTransac
 }
 
 export async function readContra(file: File): Promise<ContraSheet[]> {
-  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] })).filter((s) => s.name !== ACCOUNT_SHEET)
+  return (await withBusy(t("Membaca file…"), () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] })).filter((s) => s.name !== ACCOUNT_SHEET)
 }
 
 /** Columns found from the header row; the template's order when there is none. */
@@ -118,31 +119,33 @@ export function buildContra(cells: Cell[][], rows: BankTransaction[], accounts: 
     let found: BankTransaction | undefined
     if (id) {
       found = byId.get(id)
-      if (!found) return out.push({ ...base, error: "ID baris tidak ada di rekening ini (file dari rekening lain, atau barisnya sudah dihapus)." })
+      if (!found) return out.push({ ...base, error: t("ID baris tidak ada di rekening ini (file dari rekening lain, atau barisnya sudah dihapus).") })
     } else {
       const fits = rows.filter((x) => x.number === number && (!amount || Math.abs(x.amount - amount) < 0.005))
-      if (!number) return out.push({ ...base, error: "ID baris dan nomor voucher kosong." })
+      if (!number) return out.push({ ...base, error: t("ID baris dan nomor voucher kosong.") })
       if (fits.length !== 1)
-        return out.push({ ...base, error: fits.length ? `${fits.length} baris cocok dengan ${number}${amount ? " dan jumlah ini" : ""}; isi kolom ID baris.` : `Tidak ada baris ${number}${amount ? " dengan jumlah ini" : ""}.` })
+        return out.push({ ...base, error: fits.length
+            ? t(amount ? "{n} baris cocok dengan {number} dan jumlah ini; isi kolom ID baris." : "{n} baris cocok dengan {number}; isi kolom ID baris.", { n: fits.length, number })
+            : t(amount ? "Tidak ada baris {number} dengan jumlah ini." : "Tidak ada baris {number}.", { number }) })
       found = fits[0]
     }
 
     const result: ContraRow = { ...base, id: found.id, number: found.number, description: rowText(found), amount: found.amount, from: found.contra ?? "", status: (found.contra ?? "") === to ? "same" : "change" }
     const a = account.get(to)
     const error = found.journal
-      ? "Sudah dijurnal; batalkan jurnalnya dulu."
+      ? t("Sudah dijurnal; batalkan jurnalnya dulu.")
       : found.opening
-        ? "Baris saldo awal tidak dijurnal."
+        ? t("Baris saldo awal tidak dijurnal.")
         : !/^\d{6}$/.test(to)
-          ? `"${to}" bukan nomor akun 6 digit.`
+          ? t("\"{code}\" bukan nomor akun 6 digit.", { code: to })
           : !a
-            ? `Akun ${to} tidak ada di Daftar akun.`
+            ? t("Akun {code} tidak ada di Daftar akun.", { code: to })
             : !a.active
-              ? `Akun ${to} tidak aktif.`
+              ? t("Akun {code} tidak aktif.", { code: to })
               : to === bankAccount
-                ? `${to} adalah akun bank ini sendiri.`
+                ? t("{code} adalah akun bank ini sendiri.", { code: to })
                 : seen.has(found.id)
-                  ? `Baris yang sama sudah ada di baris Excel ${seen.get(found.id)}.`
+                  ? t("Baris yang sama sudah ada di baris Excel {row}.", { row: seen.get(found.id) })
                   : undefined
     seen.set(found.id, seen.get(found.id) ?? row)
     out.push(error ? { ...result, error } : result)

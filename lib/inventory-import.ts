@@ -8,6 +8,7 @@ import { formatNumber } from "@/lib/utils"
 import type { Account } from "@/lib/accounts"
 import type { Department } from "@/lib/departments"
 import { INVENTORY_ITEMS, INVENTORY_MOVEMENTS, ITEM_CODE, claimCode, cleanCode, move, round3, type InventoryItem } from "@/lib/inventory"
+import { t } from "@/lib/i18n"
 
 /**
  * Stok bahan baku import: one item per row, A code, B name, C unit, D group, E opening stock, F department
@@ -59,7 +60,7 @@ const text = (c: Cell | undefined) => (c == null ? "" : String(c).replace(/\s+/g
 const key = (name: string) => name.trim().toLowerCase()
 
 export async function readItems(file: File): Promise<ItemSheet[]> {
-  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy(t("Membaca file…"), () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 export function buildItems(cells: Cell[][], items: InventoryItem[], departments: Department[], stockAccounts: Account[]): ItemRow[] {
@@ -83,29 +84,29 @@ export function buildItems(cells: Cell[][], items: InventoryItem[], departments:
     const old = byCode.get(code) ?? (named && !named.code ? named : undefined)
     const warnings: string[] = []
     let error: string | undefined
-    if (!code) error = "Kode bahan baku kosong"
-    else if (!ITEM_CODE.test(code)) error = `Kode "${code}" hanya boleh huruf, angka, titik, garis bawah dan strip`
-    else if (seenCode.has(code)) error = `Kode sama dengan baris ${seenCode.get(code)}`
-    else if (!name) error = "Nama bahan baku kosong"
-    else if (seenName.has(key(name))) error = `Nama sama dengan baris ${seenName.get(key(name))}`
-    else if (named && named.id !== old?.id) error = `Nama sudah dipakai bahan baku ${named.code ?? ""} ${named.name}`.replace("  ", " ")
-    else if (!unit && !old) error = "Satuan kosong"
-    else if (Number.isNaN(opening) || opening < 0) error = `Stok awal "${text(r[4])}" bukan angka ≥ 0`
-    else if (dept && !departmentOf.has(key(dept))) error = `Departemen "${dept}" tidak ada di halaman Departemen`
-    else if (acct && !stockAccount.has(acct)) error = `Akun ${acct} tidak terhubung ke inventory di Daftar akun`
-    else if (!old && opening > 0 && !(openingValue > 0)) error = "Stok awal perlu Nilai stok awal (kolom G)"
-    else if (Number.isNaN(openingValue) || openingValue < 0) error = `Nilai stok awal "${text(r[6])}" bukan angka ≥ 0`
+    if (!code) error = t("Kode bahan baku kosong")
+    else if (!ITEM_CODE.test(code)) error = t("Kode \"{code}\" hanya boleh huruf, angka, titik, garis bawah dan strip", { code })
+    else if (seenCode.has(code)) error = t("Kode sama dengan baris {row}", { row: seenCode.get(code) })
+    else if (!name) error = t("Nama bahan baku kosong")
+    else if (seenName.has(key(name))) error = t("Nama sama dengan baris {row}", { row: seenName.get(key(name)) })
+    else if (named && named.id !== old?.id) error = t("Nama sudah dipakai bahan baku {item}", { item: [named.code, named.name].filter(Boolean).join(" ") })
+    else if (!unit && !old) error = t("Satuan kosong")
+    else if (Number.isNaN(opening) || opening < 0) error = t("Stok awal \"{value}\" bukan angka ≥ 0", { value: text(r[4]) })
+    else if (dept && !departmentOf.has(key(dept))) error = t("Departemen \"{dept}\" tidak ada di halaman Departemen", { dept })
+    else if (acct && !stockAccount.has(acct)) error = t("Akun {acct} tidak terhubung ke inventory di Daftar akun", { acct })
+    else if (!old && opening > 0 && !(openingValue > 0)) error = t("Stok awal perlu Nilai stok awal (kolom G)")
+    else if (Number.isNaN(openingValue) || openingValue < 0) error = t("Nilai stok awal \"{value}\" bukan angka ≥ 0", { value: text(r[6]) })
     if (code && !seenCode.has(code)) seenCode.set(code, row)
     if (name && !seenName.has(key(name))) seenName.set(key(name), row)
-    if (old && opening) warnings.push(`Stok awal diabaikan: bahan baku sudah ada (stok ${formatNumber(old.stock)} ${old.unit}); pakai Stok masuk / keluar`)
-    if (old && unit && unit !== old.unit && old.stock) warnings.push(`Satuan berubah ${old.unit} → ${unit}, padahal stoknya ${formatNumber(old.stock)} ${old.unit}`)
-    if (old && !old.active) warnings.push("Bahan baku ini nonaktif")
+    if (old && opening) warnings.push(t("Stok awal diabaikan: bahan baku sudah ada (stok {stock} {unit}); pakai Stok masuk / keluar", { stock: formatNumber(old.stock), unit: old.unit }))
+    if (old && unit && unit !== old.unit && old.stock) warnings.push(t("Satuan berubah {from} → {to}, padahal stoknya {stock} {from}", { from: old.unit, to: unit, stock: formatNumber(old.stock) }))
+    if (old && !old.active) warnings.push(t("Bahan baku ini nonaktif"))
 
     // An empty department cell keeps the saved one.
     const department = dept ? (departmentOf.get(key(dept)) ?? "") : (old?.department ?? "")
     const next = { code, name: name || old?.name || "", unit: unit || old?.unit || "", group: group || old?.group || "", department, account: acct || old?.account || "" }
     const labels = { code: "kode", name: "nama", unit: "satuan", group: "grup", department: "departemen", account: "akun persediaan" } as const
-    const changes = old ? (Object.keys(next) as (keyof typeof next)[]).filter((k) => (old[k] ?? "") !== next[k]).map((k) => labels[k]) : []
+    const changes = old ? (Object.keys(next) as (keyof typeof next)[]).filter((k) => (old[k] ?? "") !== next[k]).map((k) => t(labels[k])) : []
     rows.push({
       row,
       ...next,

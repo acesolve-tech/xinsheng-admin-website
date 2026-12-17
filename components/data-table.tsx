@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 export type Column<T> = {
   header: string
@@ -24,7 +25,7 @@ export function DataTable<T extends { id: string }>({
   data,
   loading,
   error,
-  empty = "Belum ada data.",
+  empty,
   groupBy,
   rowClassName,
 }: Omit<CollectionState<T>, "data"> & {
@@ -36,7 +37,7 @@ export function DataTable<T extends { id: string }>({
   /** Extra classes per row, e.g. a warning colour. */
   rowClassName?: (row: T) => string | undefined
 }) {
-  const message = error ? error.message : loading ? null : !data.length ? empty : null
+  const message = error ? error.message : loading ? null : !data.length ? (empty ?? t("Belum ada data.")) : null
 
   return (
     <div className="rounded-xl border">
@@ -73,7 +74,7 @@ export function DataTable<T extends { id: string }>({
               heading !== null && (
                 <TableRow key={`heading-${i}-${heading}`} className="bg-muted/50 hover:bg-muted/50">
                   <TableCell colSpan={columns.length} className="font-medium">
-                    {heading || "Tanpa judul"}
+                    {heading || t("Tanpa judul")}
                   </TableCell>
                 </TableRow>
               ),

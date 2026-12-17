@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { auth } from "@/lib/firebase"
+import { t } from "@/lib/i18n"
 
 function errorMessage(error: unknown) {
   if (error instanceof FirebaseError) {
@@ -23,18 +24,18 @@ function errorMessage(error: unknown) {
       case "auth/invalid-credential":
       case "auth/user-not-found":
       case "auth/wrong-password":
-        return "Email atau kata sandi salah."
+        return t("Email atau kata sandi salah.")
       case "auth/invalid-email":
-        return "Masukkan alamat email yang valid."
+        return t("Masukkan alamat email yang valid.")
       case "auth/user-disabled":
-        return "Akun ini telah dinonaktifkan."
+        return t("Akun ini telah dinonaktifkan.")
       case "auth/too-many-requests":
-        return "Terlalu banyak percobaan. Silakan coba lagi nanti."
+        return t("Terlalu banyak percobaan. Silakan coba lagi nanti.")
       case "auth/network-request-failed":
-        return "Kesalahan jaringan. Periksa koneksi Anda lalu coba lagi."
+        return t("Kesalahan jaringan. Periksa koneksi Anda lalu coba lagi.")
     }
   }
-  return "Terjadi kesalahan. Silakan coba lagi."
+  return t("Terjadi kesalahan. Silakan coba lagi.")
 }
 
 export function LoginForm({
@@ -65,25 +66,25 @@ export function LoginForm({
         <FieldGroup>
           <div className="flex flex-col items-center gap-2 text-center">
             <Logo className="size-16 rounded-xl text-4xl ring-4 ring-brand-soft" />
-            <h1 className="text-xl font-bold">Selamat datang di Xinsheng</h1>
+            <h1 className="text-xl font-bold">{t("Selamat datang di Xinsheng")}</h1>
             <FieldDescription>
-              Masuk dengan email dan kata sandi Anda
+              {t("Masuk dengan email dan kata sandi Anda")}
             </FieldDescription>
           </div>
           <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <FieldLabel htmlFor="email">{t("Email")}</FieldLabel>
             <Input
               id="email"
               type="email"
               autoComplete="email"
-              placeholder="nama@contoh.com"
+              placeholder={t("nama@contoh.com")}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
             />
           </Field>
           <Field data-invalid={error ? true : undefined}>
-            <FieldLabel htmlFor="password">Kata sandi</FieldLabel>
+            <FieldLabel htmlFor="password">{t("Kata sandi")}</FieldLabel>
             <Input
               id="password"
               type="password"
@@ -97,7 +98,7 @@ export function LoginForm({
           </Field>
           <Field>
             <Button type="submit" disabled={submitting}>
-              {submitting ? "Sedang masuk…" : "Masuk"}
+              {submitting ? t("Sedang masuk…") : t("akun::Masuk")}
             </Button>
           </Field>
         </FieldGroup>

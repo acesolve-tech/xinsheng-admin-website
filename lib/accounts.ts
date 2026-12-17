@@ -1,5 +1,6 @@
 import { LINKS } from "@/lib/account-links"
 import { addRecord, updateRecord } from "@/lib/db"
+import { t } from "@/lib/i18n"
 
 /**
  * Chart of accounts (Daftar akun): `accounts/{6-digit number}`. The number never changes; accounts are
@@ -50,15 +51,15 @@ export const isAccountNumber = (code: string) => /^\d{6}$/.test(code)
 
 /** Type from the first digit of the account number (1 = asset … 8 = other expense). */
 export const guessType = (number: string) =>
-  (Object.entries(ACCOUNT_TYPES).find(([, t]) => t.digit === number[0])?.[0] as AccountType | undefined) ?? null
+  (Object.entries(ACCOUNT_TYPES).find(([, type]) => type.digit === number[0])?.[0] as AccountType | undefined) ?? null
 
 export type AccountInput = Omit<Account, "id" | "needsReview" | "link"> & { link: AccountLink | null }
 
 /** Adds an account (number unique) or saves an existing one; saving clears the import's "Periksa". */
 export function saveAccount(input: AccountInput, isNew: boolean) {
-  if (!isAccountNumber(input.code)) throw new Error("Nomor akun harus tepat 6 digit.")
+  if (!isAccountNumber(input.code)) throw new Error(t("Nomor akun harus tepat 6 digit."))
   if (input.link && !(input.type && LINKS[input.link].types.includes(input.type)))
-    throw new Error(`${LINKS[input.link].label} hanya untuk akun bertipe ${LINKS[input.link].types.map((t) => ACCOUNT_TYPES[t].label).join(" / ")}.`)
+    throw new Error(t("{link} hanya untuk akun bertipe {types}.", { link: t(LINKS[input.link].label), types: LINKS[input.link].types.map((type) => t(ACCOUNT_TYPES[type].label)).join(" / ") }))
   const data = { ...input, reportLine: input.reportLine.trim().toUpperCase(), needsReview: false }
   return isNew ? addRecord(ACCOUNTS, data, input.code) : updateRecord(ACCOUNTS, input.code, data)
 }

@@ -29,6 +29,7 @@ import {
   type Shift,
 } from "@/lib/production"
 import { cn, formatDay, formatNumber, today } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 export default function ExtruderPage() {
   return (
@@ -65,10 +66,10 @@ function Extruder() {
   const pct = settings.extruderTarget ? Math.min(100, (todayTotal / settings.extruderTarget) * 100) : 0
 
   const columns: Column<ExtruderIssue>[] = [
-    { header: "No.", cell: (i) => <span className="font-medium whitespace-nowrap">{i.number}</span> },
-    { header: "Shift", cell: (i) => i.shift },
+    { header: t("No."), cell: (i) => <span className="font-medium whitespace-nowrap">{i.number}</span> },
+    { header: t("Shift"), cell: (i) => i.shift },
     {
-      header: "Bahan baku",
+      header: t("Bahan baku"),
       cell: (i) => (
         <div className="text-sm">
           {i.lines.map((l) => (
@@ -80,15 +81,15 @@ function Extruder() {
         </div>
       ),
     },
-    { header: "Total (kg)", cell: (i) => <span className="font-semibold">{formatNumber(kgOf(i))}</span>, className: "text-right tabular-nums" },
-    { header: "Dicatat oleh", cell: (i) => <span className="text-xs">{i.by?.email}</span>, className: "hidden md:table-cell" },
+    { header: t("Total (kg)"), cell: (i) => <span className="font-semibold">{formatNumber(kgOf(i))}</span>, className: "text-right tabular-nums" },
+    { header: t("Dicatat oleh"), cell: (i) => <span className="text-xs">{i.by?.email}</span>, className: "hidden md:table-cell" },
   ]
 
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <div className="rounded-xl border px-4 py-3">
-          <div className="text-sm text-muted-foreground">Hari ini ({formatDay(today())})</div>
+          <div className="text-sm text-muted-foreground">{t("Hari ini ({date})", { date: formatDay(today()) })}</div>
           <div className="text-lg font-semibold tabular-nums">
             {formatNumber(todayTotal)} / {formatNumber(settings.extruderTarget)} kg
           </div>
@@ -97,20 +98,20 @@ function Extruder() {
           </div>
         </div>
         <div className="rounded-xl border px-4 py-3">
-          <div className="text-sm text-muted-foreground">Bulan ini</div>
+          <div className="text-sm text-muted-foreground">{t("Bulan ini")}</div>
           <div className="text-lg font-semibold tabular-nums">{formatNumber(monthTotal)} kg</div>
           <div className="text-xs text-muted-foreground">
-            rata-rata {formatNumber(Math.round(average))} kg/hari ({byDay.size} hari)
+            {t("rata-rata {kg} kg/hari ({days} hari)", { kg: formatNumber(Math.round(average)), days: byDay.size })}
           </div>
         </div>
         <div className="flex items-center justify-between gap-2 rounded-xl border px-4 py-3">
           <div>
-            <div className="text-sm text-muted-foreground">Target harian</div>
+            <div className="text-sm text-muted-foreground">{t("Target harian")}</div>
             <div className="text-lg font-semibold tabular-nums">± {formatNumber(settings.extruderTarget)} kg</div>
           </div>
           <Button variant="outline" size="sm" onClick={() => setEditingTarget(true)}>
             <TargetIcon />
-            Ubah target
+            {t("Ubah target")}
           </Button>
         </div>
       </div>
@@ -119,18 +120,18 @@ function Extruder() {
 
       {!items.loading && !choosable.length && (
         <p className="text-sm text-warning">
-          Belum ada bahan baku untuk Extruder. Di Stok bahan baku, pilih departemen Extruder pada bahan bakunya (bahan dengan kondisi Kotor tidak bisa dipilih).
+          {t("Belum ada bahan baku untuk Extruder. Di Stok bahan baku, pilih departemen Extruder pada bahan bakunya (bahan dengan kondisi Kotor tidak bisa dipilih).")}
         </p>
       )}
 
       <div className="flex flex-wrap items-center gap-2">
         <MonthPicker month={month} onChange={setMonth} />
         <div className="w-full sm:w-64">
-          <SimpleSelect id="eitem" value={item} onChange={setItem} options={[{ value: "", label: "Semua bahan baku" }, ...items.data.map((i) => ({ value: i.id, label: itemLabel(i) }))]} placeholder="Semua bahan baku" />
+          <SimpleSelect id="eitem" value={item} onChange={setItem} options={[{ value: "", label: t("Semua bahan baku") }, ...items.data.map((i) => ({ value: i.id, label: itemLabel(i) }))]} placeholder={t("Semua bahan baku")} />
         </div>
-        <Input className="w-full sm:w-56" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Cari no. atau bahan…" aria-label="Cari pemakaian" />
+        <Input className="w-full sm:w-56" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t("Cari no. atau bahan…")} aria-label={t("Cari pemakaian")} />
         <span className="text-sm text-muted-foreground">
-          {shown.length} catatan · <strong>{formatNumber(round3(shown.reduce((s, i) => s + kgOf(i), 0)))} kg</strong>
+          {t("{n} catatan", { n: shown.length })} · <strong>{formatNumber(round3(shown.reduce((s, i) => s + kgOf(i), 0)))} kg</strong>
         </span>
         <Button
           variant="outline"
@@ -155,11 +156,11 @@ function Extruder() {
           }
         >
           <DownloadIcon />
-          Unduh Excel
+          {t("Unduh Excel")}
         </Button>
         <Button onClick={() => setAdding(true)} disabled={!choosable.length}>
           <PlusIcon />
-          Catat pemakaian
+          {t("Catat pemakaian")}
         </Button>
       </div>
 
@@ -168,7 +169,7 @@ function Extruder() {
         {...issues}
         data={shown}
         groupBy={(i) => `${formatDay(i.date)} · ${formatNumber(byDay.get(i.date) ?? 0)} kg`}
-        empty="Belum ada bahan baku keluar ke Extruder bulan ini."
+        empty={t("Belum ada bahan baku keluar ke Extruder bulan ini.")}
       />
 
       <Dialog open={adding} onOpenChange={setAdding}>
@@ -189,8 +190,8 @@ function DailyChart({ month, byDay, target }: { month: string; byDay: Map<string
   return (
     <div className="rounded-xl border px-3 pt-3 pb-2">
       <div className="mb-2 flex items-center justify-between text-sm">
-        <span className="font-medium">Pemakaian per hari</span>
-        <span className="text-xs text-muted-foreground">garis = target {formatNumber(target)} kg</span>
+        <span className="font-medium">{t("Pemakaian per hari")}</span>
+        <span className="text-xs text-muted-foreground">{t("garis = target {kg} kg", { kg: formatNumber(target) })}</span>
       </div>
       <div className="relative flex h-32 items-end gap-px">
         <div className="pointer-events-none absolute inset-x-0 border-t border-dashed border-brand" style={{ bottom: `${(target / max) * 100}%` }} />
@@ -236,7 +237,7 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
     setBusy(true)
     try {
       const number = await saveExtruderIssue({ date, shift, lines, note })
-      toast.success(`${number} disimpan: ${formatNumber(total)} kg keluar ke Extruder.`)
+      toast.success(t("{number} disimpan: {kg} kg keluar ke Extruder.", { number, kg: formatNumber(total) }))
       onDone()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -247,20 +248,20 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
   return (
     <form onSubmit={submit} className="min-w-0">
       <DialogHeader>
-        <DialogTitle>Catat pemakaian Extruder</DialogTitle>
-        <DialogDescription>Bahan baku yang diambil Extruder; stoknya langsung berkurang. Bahan kotor tidak muncul (harus dicuci dulu).</DialogDescription>
+        <DialogTitle>{t("Catat pemakaian Extruder")}</DialogTitle>
+        <DialogDescription>{t("Bahan baku yang diambil Extruder; stoknya langsung berkurang. Bahan kotor tidak muncul (harus dicuci dulu).")}</DialogDescription>
       </DialogHeader>
       <div className="my-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Field>
-          <FieldLabel htmlFor="edate">Tanggal</FieldLabel>
+          <FieldLabel htmlFor="edate">{t("Tanggal")}</FieldLabel>
           <Input id="edate" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
         </Field>
         <Field>
-          <FieldLabel htmlFor="eshift">Shift</FieldLabel>
-          <SimpleSelect id="eshift" value={shift} onChange={(v) => setShift(v as Shift)} options={SHIFT_OPTIONS} placeholder="Pilih shift" required />
+          <FieldLabel htmlFor="eshift">{t("Shift")}</FieldLabel>
+          <SimpleSelect id="eshift" value={shift} onChange={(v) => setShift(v as Shift)} options={SHIFT_OPTIONS} placeholder={t("Pilih shift")} required />
         </Field>
         <div className="sm:col-span-2 flex flex-col gap-2">
-          <span className="text-sm font-medium">Bahan baku</span>
+          <span className="text-sm font-medium">{t("Bahan baku")}</span>
           {lines.map((l, i) => {
             const item = byId.get(l.item)
             const over = item && l.qty != null && l.qty > item.stock
@@ -271,17 +272,17 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
                     id={`eline-${i}`}
                     value={l.item}
                     onChange={(v) => setLine(i, { item: v })}
-                    options={items.map((o) => ({ value: o.id, label: `${itemLabel(o)} (stok ${formatNumber(o.stock)} ${o.unit})` }))}
-                    placeholder="Pilih bahan baku"
+                    options={items.map((o) => ({ value: o.id, label: t("{item} (stok {stock} {unit})", { item: itemLabel(o), stock: formatNumber(o.stock), unit: o.unit }) }))}
+                    placeholder={t("Pilih bahan baku")}
                   />
                   {over && (
                     <div className="mt-1 text-xs text-destructive">
-                      Stok {item.code || item.name} tidak cukup. Tersedia {formatNumber(item.stock)} {item.unit}, diminta {formatNumber(l.qty)} {item.unit}.
+                      {t("Stok {label} tidak cukup. Tersedia {stock} {unit}, diminta {qty} {unit}.", { label: item.code || item.name, stock: formatNumber(item.stock), qty: formatNumber(l.qty), unit: item.unit })}
                     </div>
                   )}
                 </div>
-                <NumberInput value={l.qty} onChange={(v) => setLine(i, { qty: v })} placeholder="kg" aria-label={`Kg baris ${i + 1}`} />
-                <Button type="button" variant="outline" size="icon" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [{ item: "", qty: null }])} aria-label="Hapus baris" title="Hapus baris">
+                <NumberInput value={l.qty} onChange={(v) => setLine(i, { qty: v })} placeholder="kg" aria-label={t("Kg baris {n}", { n: i + 1 })} />
+                <Button type="button" variant="outline" size="icon" onClick={() => setLines(lines.length > 1 ? lines.filter((_, j) => j !== i) : [{ item: "", qty: null }])} aria-label={t("Hapus baris")} title={t("Hapus baris")}>
                   <TrashIcon />
                 </Button>
               </div>
@@ -289,22 +290,22 @@ function IssueForm({ items, onDone }: { items: InventoryItem[]; onDone: () => vo
           })}
           <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setLines([...lines, { item: "", qty: null }])}>
             <PlusIcon />
-            Tambah bahan baku
+            {t("Tambah bahan baku")}
           </Button>
         </div>
         <Field className="sm:col-span-2">
-          <FieldLabel htmlFor="enote">Catatan</FieldLabel>
+          <FieldLabel htmlFor="enote">{t("Catatan")}</FieldLabel>
           <Input id="enote" value={note} onChange={(e) => setNote(e.target.value)} />
         </Field>
         <div className="sm:col-span-2 rounded-lg bg-muted/50 px-3 py-2 text-sm">
-          Total: <strong className="text-base tabular-nums">{formatNumber(total)} kg</strong>
+          {t("Total:")} <strong className="text-base tabular-nums">{formatNumber(total)} kg</strong>
         </div>
         {error && <FieldError className="sm:col-span-2">{error}</FieldError>}
       </div>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" type="button" />}>Batal</DialogClose>
+        <DialogClose render={<Button variant="outline" type="button" />}>{t("Batal")}</DialogClose>
         <Button type="submit" disabled={busy || !merged.length || short.length > 0}>
-          {busy ? "Menyimpan…" : "Simpan"}
+          {busy ? t("Menyimpan…") : t("Simpan")}
         </Button>
       </DialogFooter>
     </form>
@@ -322,7 +323,7 @@ function TargetForm({ settings, onDone }: { settings: ProductionSettings; onDone
     setBusy(true)
     try {
       await saveProductionSettings({ extruderTarget: target ?? 0 })
-      toast.success("Target Extruder disimpan.")
+      toast.success(t("Target Extruder disimpan."))
       onDone()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -333,20 +334,20 @@ function TargetForm({ settings, onDone }: { settings: ProductionSettings; onDone
   return (
     <form onSubmit={submit}>
       <DialogHeader>
-        <DialogTitle>Target Extruder</DialogTitle>
+        <DialogTitle>{t("Target Extruder")}</DialogTitle>
       </DialogHeader>
       <div className="my-6 flex flex-col gap-4">
         <Field>
-          <FieldLabel htmlFor="target">Kebutuhan bahan baku per hari (kg)</FieldLabel>
+          <FieldLabel htmlFor="target">{t("Kebutuhan bahan baku per hari (kg)")}</FieldLabel>
           <NumberInput id="target" value={target} onChange={setTarget} required />
-          <FieldDescription>Dari catatan klien: ± 15.000 kg bahan baku per hari.</FieldDescription>
+          <FieldDescription>{t("Dari catatan klien: ± 15.000 kg bahan baku per hari.")}</FieldDescription>
         </Field>
         {error && <FieldError>{error}</FieldError>}
       </div>
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" type="button" />}>Batal</DialogClose>
+        <DialogClose render={<Button variant="outline" type="button" />}>{t("Batal")}</DialogClose>
         <Button type="submit" disabled={busy}>
-          {busy ? "Menyimpan…" : "Simpan"}
+          {busy ? t("Menyimpan…") : t("Simpan")}
         </Button>
       </DialogFooter>
     </form>

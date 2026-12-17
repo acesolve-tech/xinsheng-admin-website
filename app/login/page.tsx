@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation"
 import { useAuth } from "@/components/auth-provider"
 import { afterLogin } from "@/lib/auth-cookie"
 import { LoginForm } from "@/components/login-form"
+import { LanguageSwitch } from "@/components/language-provider"
 
 export default function LoginPage() {
   const { user } = useAuth()
@@ -19,6 +20,7 @@ export default function LoginPage() {
     <div className="flex min-h-svh flex-col items-center justify-center gap-6 bg-background p-6 md:p-10">
       <div className="w-full max-w-sm">
         <LoginForm />
+        <LanguageSwitch className="mx-auto mt-6 w-48" />
       </div>
     </div>
   )

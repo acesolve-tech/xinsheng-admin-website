@@ -15,6 +15,7 @@ import {
   useComboboxAnchor,
 } from "@/components/ui/combobox"
 import { cn } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 type Option = { value: string; label: string; chip?: string }
 
@@ -28,7 +29,7 @@ type Props = {
 }
 
 /** Several choices from a list: picked ones show as removable chips, typing searches the list. `chip` = shorter chip text. */
-export function MultiSelect({ id, value, onChange, options, placeholder = "Pilih…", className }: Props) {
+export function MultiSelect({ id, value, onChange, options, placeholder, className }: Props) {
   const anchor = useComboboxAnchor()
   const byValue = new Map(options.map((o) => [o.value, o]))
   const selected = value.map((v) => byValue.get(v) ?? { value: v, label: v })
@@ -49,13 +50,13 @@ export function MultiSelect({ id, value, onChange, options, placeholder = "Pilih
               {os.map((o) => (
                 <ComboboxChip key={o.value}>{o.chip ?? o.label}</ComboboxChip>
               ))}
-              <ComboboxChipsInput id={id} placeholder={os.length ? "" : placeholder} />
+              <ComboboxChipsInput id={id} placeholder={os.length ? "" : (placeholder ?? t("Pilih…"))} />
             </Fragment>
           )}
         </ComboboxValue>
       </ComboboxChips>
       <ComboboxContent anchor={anchor}>
-        <ComboboxEmpty>Tidak ditemukan.</ComboboxEmpty>
+        <ComboboxEmpty>{t("Tidak ditemukan.")}</ComboboxEmpty>
         <ComboboxList>
           {(o: Option) => (
             <ComboboxItem key={o.value} value={o}>

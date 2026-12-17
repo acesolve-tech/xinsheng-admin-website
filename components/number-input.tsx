@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react"
 
 import { Input } from "@/components/ui/input"
+import { t } from "@/lib/i18n"
 
 type Props = Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "type" | "min" | "max"> & {
   value: number | null
@@ -69,11 +70,11 @@ export function NumberInput({ value, onChange, min = 0, max, plain = false, step
       n == null
         ? ""
         : n < min
-          ? `Minimal ${display.format(min)}.`
+          ? t("Minimal {n}.", { n: display.format(min) })
           : max != null && n > max
-            ? `Maksimal ${display.format(max)}.`
+            ? t("Maksimal {n}.", { n: display.format(max) })
             : Number(step) === 1 && !Number.isInteger(n)
-              ? "Harus bilangan bulat."
+              ? t("Harus bilangan bulat.")
               : ""
     ref.current?.setCustomValidity(problem)
   }, [text, min, max, step])

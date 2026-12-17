@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Textarea } from "@/components/ui/textarea"
+import { t } from "@/lib/i18n"
 
 /** Asks for a reason before a cancel; `onConfirm` throws to show its error in the dialog. */
 export function ReasonDialog({
@@ -51,15 +52,15 @@ export function ReasonDialog({
           </DialogHeader>
           <div className="my-6 flex flex-col gap-4">
             <Field>
-              <FieldLabel htmlFor="reason">Alasan</FieldLabel>
+              <FieldLabel htmlFor="reason">{t("Alasan")}</FieldLabel>
               <Textarea id="reason" value={reason} onChange={(e) => setReason(e.target.value)} required />
             </Field>
             {error && <FieldError>{error}</FieldError>}
           </div>
           <DialogFooter>
-            <DialogClose render={<Button variant="outline" type="button" />}>Batal</DialogClose>
+            <DialogClose render={<Button variant="outline" type="button" />}>{t("Batal")}</DialogClose>
             <Button type="submit" variant="destructive" disabled={busy || !reason.trim()}>
-              {busy ? "Menyimpan…" : confirmLabel}
+              {busy ? t("Menyimpan…") : confirmLabel}
             </Button>
           </DialogFooter>
         </form>

@@ -4,6 +4,7 @@ import writeXlsxFile from "write-excel-file/browser"
 
 import type { Account } from "@/lib/accounts"
 import { round2, VOUCHER_NUMBER, type BankTransaction } from "@/lib/bank-book"
+import { t } from "@/lib/i18n"
 
 /**
  * Buku bank import from the client's BANK BOOK workbook: one sheet per bank account (the user picks
@@ -107,10 +108,10 @@ const fmt = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 2 
 
 function dateOf(c: Cell | undefined) {
   if (c instanceof Date) return `${c.getUTCFullYear()}-${pad(c.getUTCMonth() + 1)}-${pad(c.getUTCDate())}`
-  const t = text(c)
-  const iso = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
+  const v = text(c)
+  const iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
   if (iso) return `${iso[1]}-${pad(+iso[2])}-${pad(+iso[3])}`
-  const dmy = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
+  const dmy = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})$/)
   if (dmy) return `${dmy[3].length === 2 ? `20${dmy[3]}` : dmy[3]}-${pad(+dmy[2])}-${pad(+dmy[1])}`
   return ""
 }
@@ -118,22 +119,22 @@ function dateOf(c: Cell | undefined) {
 /** 1500000, "1.500.000,00", "1,500,000.00", "15.000" (id-ID thousands) → number; blank → 0. */
 export function amountOf(c: Cell | undefined) {
   if (typeof c === "number") return c
-  let t = text(c).replace(/[^\d.,-]/g, "")
-  if (!t) return 0
-  const lastDot = t.lastIndexOf(".")
-  const lastComma = t.lastIndexOf(",")
-  if (lastComma > lastDot) t = t.replace(/\./g, "").replace(",", ".")
-  else if (lastDot > lastComma && lastComma >= 0) t = t.replace(/,/g, "")
-  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "")
-  else if (/^\d{1,3}(,\d{3})+$/.test(t)) t = t.replace(/,/g, "")
-  else t = t.replace(",", ".")
-  const n = Number(t)
+  let v = text(c).replace(/[^\d.,-]/g, "")
+  if (!v) return 0
+  const lastDot = v.lastIndexOf(".")
+  const lastComma = v.lastIndexOf(",")
+  if (lastComma > lastDot) v = v.replace(/\./g, "").replace(",", ".")
+  else if (lastDot > lastComma && lastComma >= 0) v = v.replace(/,/g, "")
+  else if (/^\d{1,3}(\.\d{3})+$/.test(v)) v = v.replace(/\./g, "")
+  else if (/^\d{1,3}(,\d{3})+$/.test(v)) v = v.replace(/,/g, "")
+  else v = v.replace(",", ".")
+  const n = Number(v)
   return Number.isNaN(n) ? NaN : n
 }
 
 /** Every sheet of the workbook; the user then picks one. */
 export async function readBook(file: File): Promise<BookSheet[]> {
-  return (await withBusy("Membaca file…", () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
+  return (await withBusy(t("Membaca file…"), () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
 }
 
 /** True when the sheet's title rows mention `needle` (e.g. the bank's account number). */
@@ -224,7 +225,7 @@ export function buildBook(cells: Cell[][], book: BankTransaction[], accounts: Ac
     // Numbered but empty template rows, notes such as "TUTUP REKENING", repeated headers.
     if (!debit && !credit && !date) return
     if (!Number.isNaN(debit) && !Number.isNaN(credit) && !debit && !credit) {
-      skipped.push({ row, reason: `Debet dan Credit kosong${description ? ` (${description})` : ""}.` })
+      skipped.push({ row, reason: description ? t("Debet dan Credit kosong ({description}).", { description }) : t("Debet dan Credit kosong.") })
       return
     }
     const written = text(get(c, at.voucher)).toUpperCase()
@@ -242,23 +243,23 @@ export function buildBook(cells: Cell[][], book: BankTransaction[], accounts: Ac
       amount: round2((debit || 0) - (credit || 0)),
       warnings: [],
     }
-    if (!date) r.error = "Tanggal tidak dikenali."
-    else if (Number.isNaN(debit) || Number.isNaN(credit)) r.error = "Debet/Credit bukan angka."
-    else if (!description && !r.name) r.error = "Name dan Descriptions kosong."
-    if (r.voucher !== written) r.warnings.push(`Nomor "${written}" dibaca ${r.voucher}.`)
+    if (!date) r.error = t("Tanggal tidak dikenali.")
+    else if (Number.isNaN(debit) || Number.isNaN(credit)) r.error = t("Debet/Credit bukan angka.")
+    else if (!description && !r.name) r.error = t("Name dan Descriptions kosong.")
+    if (r.voucher !== written) r.warnings.push(t("Nomor \"{written}\" dibaca {voucher}.", { written, voucher: r.voucher }))
     if (contra) {
-      if (!/^\d{6}$/.test(contra)) r.warnings.push(`Contra Account "${contra}" bukan nomor akun 6 digit; pilih akun lawan di Jurnal buku bank.`)
-      else if (!active.has(contra)) r.warnings.push(`Akun lawan ${contra} belum ada (atau tidak aktif) di Daftar akun; pilih di Jurnal buku bank.`)
-      else if (contra === bankAccount) r.warnings.push(`Akun lawan ${contra} adalah akun bank ini sendiri; pilih di Jurnal buku bank.`)
+      if (!/^\d{6}$/.test(contra)) r.warnings.push(t("Contra Account \"{contra}\" bukan nomor akun 6 digit; pilih akun lawan di Jurnal buku bank.", { contra }))
+      else if (!active.has(contra)) r.warnings.push(t("Akun lawan {contra} belum ada (atau tidak aktif) di Daftar akun; pilih di Jurnal buku bank.", { contra }))
+      else if (contra === bankAccount) r.warnings.push(t("Akun lawan {contra} adalah akun bank ini sendiri; pilih di Jurnal buku bank.", { contra }))
       else r.contra = contra
     }
-    if (main && bankAccount && main !== bankAccount) r.warnings.push(`Main Account ${main} berbeda dengan akun bank ini (${bankAccount}).`)
-    if (debit && credit) r.warnings.push(`Debet dan Credit sama-sama terisi; dipakai selisihnya (${fmt(r.amount)}).`)
+    if (main && bankAccount && main !== bankAccount) r.warnings.push(t("Main Account {main} berbeda dengan akun bank ini ({bankAccount}).", { main, bankAccount }))
+    if (debit && credit) r.warnings.push(t("Debet dan Credit sama-sama terisi; dipakai selisihnya ({amount}).", { amount: fmt(r.amount) }))
     // The sheet's running balance should follow; resync after a mismatch so one error is reported once.
     if (running !== null && !r.error) {
       running = round2(running + r.amount)
       if (balance !== null && Math.abs(balance - running) >= 0.01) {
-        r.warnings.push(`Balance di sheet ${fmt(balance)}, seharusnya ${fmt(running)}.`)
+        r.warnings.push(t("Balance di sheet {balance}, seharusnya {expected}.", { balance: fmt(balance), expected: fmt(running) }))
         running = balance
       }
     }
@@ -294,19 +295,19 @@ export function buildBook(cells: Cell[][], book: BankTransaction[], accounts: Ac
     const net = round2(rs.reduce((s, r) => s + r.amount, 0))
     const v: BookVoucher = { key: `row-${rs[0].row}`, number, date, rows: rs, net, warnings: [] }
     const m = number.match(VOUCHER_NUMBER)
-    if (reused) v.warnings.push(`Nomor ${written} sudah dipakai di baris ${firstRow.get(written)}; nomor dibuat otomatis.`)
-    else if (!number) v.warnings.push(rs[0].voucher ? `"${rs[0].voucher}" bukan nomor BBM/BBK; nomor dibuat otomatis.` : "Tanpa Voucher/GL No.; nomor dibuat otomatis.")
-    if (rs.some((r) => r.error)) v.error = "Ada baris yang belum benar."
-    else if (!net) v.error = "Jumlah bersih voucher 0."
-    else if (m && used.has(number)) v.error = `Nomor ${number} sudah ada di buku bank ini.`
-    if (m && (m[1].toUpperCase() === "M") !== net > 0) v.warnings.push(`Nomor ${m[1].toUpperCase() === "M" ? "BBM (masuk)" : "BBK (keluar)"} tapi uang ${net > 0 ? "masuk" : "keluar"}.`)
-    if (m && date && date.slice(2, 7) !== `${m[2]}-${m[3]}`) v.warnings.push(`Bulan di nomor (${m[3]}/${m[2]}) beda dengan tanggal.`)
+    if (reused) v.warnings.push(t("Nomor {number} sudah dipakai di baris {row}; nomor dibuat otomatis.", { number: written, row: firstRow.get(written) }))
+    else if (!number) v.warnings.push(rs[0].voucher ? t("\"{voucher}\" bukan nomor BBM/BBK; nomor dibuat otomatis.", { voucher: rs[0].voucher }) : t("Tanpa Voucher/GL No.; nomor dibuat otomatis."))
+    if (rs.some((r) => r.error)) v.error = t("Ada baris yang belum benar.")
+    else if (!net) v.error = t("Jumlah bersih voucher 0.")
+    else if (m && used.has(number)) v.error = t("Nomor {number} sudah ada di buku bank ini.", { number })
+    if (m && (m[1].toUpperCase() === "M") !== net > 0) v.warnings.push(m[1].toUpperCase() === "M" ? t("Nomor BBM (masuk) tapi uang keluar.") : t("Nomor BBK (keluar) tapi uang masuk."))
+    if (m && date && date.slice(2, 7) !== `${m[2]}-${m[3]}`) v.warnings.push(t("Bulan di nomor ({month}) beda dengan tanggal.", { month: `${m[3]}/${m[2]}` }))
     if (!v.error && !m) {
       // Each saved voucher can only explain one voucher of the sheet.
       const k = `${date}|${net}`
       const left = counts.get(k) ?? 0
       if (left > 0) {
-        v.duplicate = "Sudah ada transaksi dengan tanggal dan jumlah yang sama."
+        v.duplicate = t("Sudah ada transaksi dengan tanggal dan jumlah yang sama.")
         counts.set(k, left - 1)
       }
     }

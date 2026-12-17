@@ -2,6 +2,7 @@ import { transaction } from "@/lib/db"
 import { INVENTORY_ITEMS, move, round3, type InventoryItem } from "@/lib/inventory"
 import { mergeLines, nextNumber, savedBy, type SavedBy, type Shift } from "@/lib/production"
 import { formatNumber } from "@/lib/utils"
+import { t } from "@/lib/i18n"
 
 /**
  * Extruder (docs/GUDANG.md §2): raw material issued to the Extruder (OUT/…), `extruderIssues/{auto id}`.
@@ -31,8 +32,8 @@ export type ExtruderIssue = SavedBy & {
 
 export function saveExtruderIssue(form: { date: string; shift: Shift | ""; lines: { item: string; qty: number | null }[]; note: string }) {
   const lines = mergeLines(form.lines)
-  if (!form.shift) throw new Error("Pilih shift.")
-  if (!lines.length) throw new Error("Tambahkan minimal satu bahan baku dengan jumlah kg.")
+  if (!form.shift) throw new Error(t("Pilih shift."))
+  if (!lines.length) throw new Error(t("Tambahkan minimal satu bahan baku dengan jumlah kg."))
   const shift = form.shift
   return transaction(async (w) => {
     const id = w.newId(EXTRUDER_ISSUES)
@@ -41,11 +42,11 @@ export function saveExtruderIssue(form: { date: string; shift: Shift | ""; lines
     const saved: ExtruderLine[] = []
     for (const l of lines) {
       const item = await w.get<InventoryItem>(INVENTORY_ITEMS, l.item)
-      if (!item) throw new Error("Bahan baku tidak ditemukan.")
+      if (!item) throw new Error(t("Bahan baku tidak ditemukan."))
       const label = item.code || item.name
-      if (item.condition === "dirty") throw new Error(`${label} masih kotor; bahan kotor tidak bisa keluar ke Extruder.`)
-      if (item.department !== EXTRUDER_DEPARTMENT) throw new Error(`${label} bukan bahan baku departemen Extruder.`)
-      if (item.stock < l.qty) throw new Error(`Stok ${label} tidak cukup. Tersedia ${formatNumber(item.stock)} ${item.unit}, diminta ${formatNumber(l.qty)} ${item.unit}.`)
+      if (item.condition === "dirty") throw new Error(t("{label} masih kotor; bahan kotor tidak bisa keluar ke Extruder.", { label }))
+      if (item.department !== EXTRUDER_DEPARTMENT) throw new Error(t("{label} bukan bahan baku departemen Extruder.", { label }))
+      if (item.stock < l.qty) throw new Error(t("Stok {label} tidak cukup. Tersedia {stock} {unit}, diminta {qty} {unit}.", { label, stock: formatNumber(item.stock), qty: formatNumber(l.qty), unit: item.unit }))
     }
     for (const l of lines) {
       const item = await move(w, { item: l.item, in: 0, out: l.qty }, { date: form.date, note: `Extruder ${number}`, batch: id, kind: "extruder", ref, department: EXTRUDER_DEPARTMENT, shift })

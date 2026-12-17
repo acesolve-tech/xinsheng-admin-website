@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { ACCOUNT_TYPES, type Account } from "@/lib/accounts"
+import { t } from "@/lib/i18n"
 import { COA_COLUMNS, COA_EXAMPLE, buildCoa, countAccounts, downloadCoaTemplate, readCoa, saveCoa, type CoaSheet, type ParsedCoa } from "@/lib/account-import"
 import { cn } from "@/lib/utils"
 
@@ -53,7 +54,7 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
     const found = all?.find((s) => s.name === name)
     if (!found) return
     const result = buildCoa(found.cells, accounts)
-    if (!result.rows.length) return setError(`Tidak ada nomor akun 6 digit di kolom A sheet "${name}".`)
+    if (!result.rows.length) return setError(t("Tidak ada nomor akun 6 digit di kolom A sheet \"{sheet}\".", { sheet: name }))
     setParsed(result)
   }
 
@@ -67,12 +68,12 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
     let saved = 0
     try {
       for (let i = 0; i < ready.length; i += CHUNK) saved += await saveCoa(ready.slice(i, i + CHUNK))
-      toast.success(`${saved} akun dari sheet ${sheet} disimpan ke Daftar akun.`)
+      toast.success(t("{n} akun dari sheet {sheet} disimpan ke Daftar akun.", { n: saved, sheet }))
       onDone()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (saved) toast.success(`${saved} akun sudah tersimpan sebelum gagal.`)
-      setError(saved ? `${message} ${saved} akun pertama sudah tersimpan; import lagi untuk sisanya.` : message)
+      if (saved) toast.success(t("{n} akun sudah tersimpan sebelum gagal.", { n: saved }))
+      setError(saved ? `${message} ${t("{n} akun pertama sudah tersimpan; import lagi untuk sisanya.", { n: saved })}` : message)
     }
     setSaving(false)
   }
@@ -80,10 +81,11 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Import daftar akun</DialogTitle>
+        <DialogTitle>{t("Import daftar akun")}</DialogTitle>
         <DialogDescription>
-          Format COA seperti file asli, tanpa baris header. Baris tanpa nomor adalah judul grup untuk akun di bawahnya. Tipe dan saldo normal ditebak
-          dari digit pertama nomor; baris laporan diisi nanti. Akun yang sudah ada hanya diperbarui nama dan grupnya.
+          {t(
+            "Format COA seperti file asli, tanpa baris header. Baris tanpa nomor adalah judul grup untuk akun di bawahnya. Tipe dan saldo normal ditebak dari digit pertama nomor; baris laporan diisi nanti. Akun yang sudah ada hanya diperbarui nama dan grupnya."
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -92,11 +94,11 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => downloadCoaTemplate().catch((err) => toast.error(err.message))}>
           <DownloadIcon />
-          Unduh template
+          {t("Unduh template")}
         </Button>
         <Button type="button" onClick={() => input.current?.click()} disabled={saving}>
           <UploadIcon />
-          Unggah file
+          {t("Unggah file")}
         </Button>
         {file && <span className="truncate text-sm text-muted-foreground">{file}</span>}
         <input
@@ -113,16 +115,16 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
 
       {sheets && sheets.length > 1 && (
         <Field className="w-full sm:w-96">
-          <FieldLabel htmlFor="sheet">Pilih sheet yang diimport ({sheets.length} sheet di file ini)</FieldLabel>
+          <FieldLabel htmlFor="sheet">{t("Pilih sheet yang diimport ({n} sheet di file ini)", { n: sheets.length })}</FieldLabel>
           <SimpleSelect
             id="sheet"
             value={sheet}
             onChange={(name) => choose(name)}
             required
-            placeholder="Pilih sheet"
+            placeholder={t("Pilih sheet")}
             options={sheets.map((s) => {
               const n = countAccounts(s)
-              return { value: s.name, label: n ? `${s.name} · ${n} akun` : `${s.name} · tidak ada nomor akun` }
+              return { value: s.name, label: `${s.name} · ${n ? t("{n} akun", { n }) : t("tidak ada nomor akun")}` }
             })}
           />
         </Field>
@@ -132,11 +134,11 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
         <>
           {parsed.skipped.length > 0 && (
             <details className="text-sm text-muted-foreground">
-              <summary>{parsed.skipped.length} baris dilewati</summary>
+              <summary>{t("{n} baris dilewati", { n: parsed.skipped.length })}</summary>
               <ul className="mt-1 list-inside list-disc">
                 {parsed.skipped.map((s) => (
                   <li key={s.row}>
-                    Baris {s.row}: {s.reason}
+                    {t("Baris {row}: {reason}", { row: s.row, reason: s.reason })}
                   </li>
                 ))}
               </ul>
@@ -144,10 +146,10 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
           )}
           <DataTable
             columns={[
-              { header: "Baris", cell: (r) => r.row, className: "tabular-nums" },
-              { header: "Nomor", cell: (r) => <span className="font-medium tabular-nums">{r.code}</span> },
+              { header: t("Baris"), cell: (r) => r.row, className: "tabular-nums" },
+              { header: t("Nomor"), cell: (r) => <span className="font-medium tabular-nums">{r.code}</span> },
               {
-                header: "Nama",
+                header: t("Nama"),
                 cell: (r) => (
                   <div className="whitespace-normal">
                     <div className="font-medium">{r.nameId}</div>
@@ -156,7 +158,7 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
                 ),
               },
               {
-                header: "Grup",
+                header: t("Grup"),
                 cell: (r) => (
                   <div className="whitespace-normal">
                     <div>{r.group || "—"}</div>
@@ -165,21 +167,21 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
                 ),
                 className: "hidden md:table-cell",
               },
-              { header: "Tipe", cell: (r) => (r.type ? ACCOUNT_TYPES[r.type].label : "—") },
+              { header: t("Tipe"), cell: (r) => (r.type ? t(ACCOUNT_TYPES[r.type].label) : "—") },
               {
-                header: "Status",
+                header: t("Status"),
                 cell: (r) => (
                   <div className="flex flex-col items-start gap-1 text-xs whitespace-normal">
                     {r.error ? (
                       <span className="text-destructive">{r.error}</span>
                     ) : r.status === "new" ? (
-                      <Badge variant="success">Baru</Badge>
+                      <Badge variant="success">{t("Baru")}</Badge>
                     ) : r.status === "update" ? (
                       <Badge variant="brand" title={r.changes.join(", ")}>
-                        Diperbarui: {r.changes.join(", ")}
+                        {t("Diperbarui: {changes}", { changes: r.changes.join(", ") })}
                       </Badge>
                     ) : (
-                      <Badge variant="outline">Sudah sama</Badge>
+                      <Badge variant="outline">{t("Sudah sama")}</Badge>
                     )}
                     {r.warnings.map((w) => (
                       <span key={w} className="text-warning">
@@ -194,21 +196,21 @@ export function AccountImport({ accounts, onDone }: { accounts: Account[]; onDon
             data={rows.map((r) => ({ ...r, id: String(r.row) }))}
             loading={false}
             error={null}
-            empty="Tidak ada akun."
+            empty={t("Tidak ada akun.")}
             rowClassName={(r) => (ready.some((x) => x.row === r.row) ? undefined : "text-muted-foreground")}
           />
           {count("update") > 0 && (
             <Field orientation="horizontal" className="w-auto">
               <Checkbox id="updates" checked={withUpdates} onCheckedChange={setWithUpdates} />
-              <FieldLabel htmlFor="updates">Perbarui nama dan grup {count("update")} akun yang sudah ada</FieldLabel>
+              <FieldLabel htmlFor="updates">{t("Perbarui nama dan grup {n} akun yang sudah ada", { n: count("update") })}</FieldLabel>
             </Field>
           )}
           <p className="text-sm">
-            {count("new")} akun baru · {count("update")} berbeda dengan yang tersimpan · {count("same")} sudah sama
-            {rows.some((r) => r.error) && <> · {rows.filter((r) => r.error).length} bermasalah (tidak disimpan)</>}
+            {t("{new} akun baru · {update} berbeda dengan yang tersimpan · {same} sudah sama", { new: count("new"), update: count("update"), same: count("same") })}
+            {rows.some((r) => r.error) && <> · {t("{n} bermasalah (tidak disimpan)", { n: rows.filter((r) => r.error).length })}</>}
           </p>
           <Button className="w-fit" onClick={save} disabled={saving || !ready.length}>
-            {saving ? "Menyimpan…" : `Simpan ${ready.length} akun`}
+            {saving ? t("Menyimpan…") : t("Simpan {n} akun", { n: ready.length })}
           </Button>
         </>
       )}
@@ -228,7 +230,7 @@ function TemplatePreview() {
               <th className="w-8 border-r border-b" />
               {COA_COLUMNS.map((c) => (
                 <th key={c.col} className="border-r border-b px-2 py-0.5 font-normal last:border-r-0">
-                  {c.col} · <span className={cn(c.required && "font-semibold text-foreground")}>{c.label}</span>
+                  {c.col} · <span className={cn(c.required && "font-semibold text-foreground")}>{t(c.label)}</span>
                 </th>
               ))}
             </tr>
@@ -248,7 +250,7 @@ function TemplatePreview() {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Tanpa baris header. Baris tanpa nomor (tebal) = judul grup: B Inggris, C Indonesia. Kalau nama Indonesia kosong, nama Inggris yang dipakai.
+        {t("Tanpa baris header. Baris tanpa nomor (tebal) = judul grup: B Inggris, C Indonesia. Kalau nama Indonesia kosong, nama Inggris yang dipakai.")}
       </p>
     </div>
   )

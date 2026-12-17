@@ -14,6 +14,7 @@ import type { Account } from "@/lib/accounts"
 import type { BankTransaction } from "@/lib/bank-book"
 import { withBusy } from "@/lib/busy"
 import { buildContra, readContra, type ContraRow, type ContraSheet } from "@/lib/contra-import"
+import { t } from "@/lib/i18n"
 import { setContra } from "@/lib/journal"
 import { formatNumber } from "@/lib/utils"
 
@@ -67,7 +68,7 @@ export function ContraImport({
     const found = all?.find((s) => s.name === name)
     if (!found) return
     const result = buildContra(found.cells, rows, accounts, bankAccount)
-    if (!result.length) return setError(`Tidak ada baris dengan kolom "Akun lawan" terisi di sheet "${name}".`)
+    if (!result.length) return setError(t("Tidak ada baris dengan kolom \"Akun lawan\" terisi di sheet \"{name}\".", { name }))
     setList(result)
   }
 
@@ -84,15 +85,15 @@ export function ContraImport({
     for (const r of ready) byAccount.set(r.to, [...(byAccount.get(r.to) ?? []), r.id!])
     let saved = 0
     try {
-      await withBusy("Menyimpan akun lawan…", async () => {
+      await withBusy(t("Menyimpan akun lawan…"), async () => {
         for (const [account, ids] of byAccount) for (let i = 0; i < ids.length; i += CHUNK) saved += await setContra(ids.slice(i, i + CHUNK), account)
       })
-      toast.success(`Akun lawan ${saved} baris ${bankName} diisi dari ${file}.`)
+      toast.success(t("Akun lawan {n} baris {bank} diisi dari {file}.", { n: saved, bank: bankName, file }))
       onDone()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (saved) toast.success(`${saved} baris sudah tersimpan sebelum gagal.`)
-      setError(saved ? `${message} ${saved} baris pertama sudah tersimpan; import lagi untuk sisanya (yang sudah sama dilewati).` : message)
+      if (saved) toast.success(t("{n} baris sudah tersimpan sebelum gagal.", { n: saved }))
+      setError(saved ? `${message} ${t("{n} baris pertama sudah tersimpan; import lagi untuk sisanya (yang sudah sama dilewati).", { n: saved })}` : message)
     }
     setSaving(false)
   }
@@ -100,17 +101,18 @@ export function ContraImport({
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Import akun lawan · {bankName}</DialogTitle>
+        <DialogTitle>{t("Import akun lawan")} · {bankName}</DialogTitle>
         <DialogDescription>
-          Hanya mengisi akun lawan baris buku bank yang sudah ada, tidak menambah baris. Pakai file dari &quot;Unduh template akun lawan&quot;: isi kolom Akun lawan (nomor 6
-          digit, lihat sheet Daftar akun), jangan ubah kolom ID baris. Akun lawan yang kosong dibiarkan seperti sekarang.
+          {t(
+            "Hanya mengisi akun lawan baris buku bank yang sudah ada, tidak menambah baris. Pakai file dari \"Unduh template akun lawan\": isi kolom Akun lawan (nomor 6 digit, lihat sheet Daftar akun), jangan ubah kolom ID baris. Akun lawan yang kosong dibiarkan seperti sekarang."
+          )}
         </DialogDescription>
       </DialogHeader>
 
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" onClick={() => input.current?.click()} disabled={saving}>
           <UploadIcon />
-          Unggah file
+          {t("Unggah file")}
         </Button>
         {file && <span className="truncate text-sm text-muted-foreground">{file}</span>}
         <input
@@ -127,8 +129,8 @@ export function ContraImport({
 
       {sheets && sheets.length > 1 && (
         <Field className="w-full sm:w-96">
-          <FieldLabel htmlFor="contraSheet">Pilih sheet yang diimport ({sheets.length} sheet di file ini)</FieldLabel>
-          <SimpleSelect id="contraSheet" value={sheet} onChange={(name) => choose(name)} required placeholder="Pilih sheet" options={sheets.map((s) => ({ value: s.name, label: s.name }))} />
+          <FieldLabel htmlFor="contraSheet">{t("Pilih sheet yang diimport ({n} sheet di file ini)", { n: sheets.length })}</FieldLabel>
+          <SimpleSelect id="contraSheet" value={sheet} onChange={(name) => choose(name)} required placeholder={t("Pilih sheet")} options={sheets.map((s) => ({ value: s.name, label: s.name }))} />
         </Field>
       )}
 
@@ -136,21 +138,21 @@ export function ContraImport({
         <>
           <DataTable
             columns={[
-              { header: "Baris", cell: (r) => r.row, className: "tabular-nums" },
-              { header: "Nomor", cell: (r) => r.number || "—" },
-              { header: "Keterangan", cell: (r) => <span className="whitespace-normal">{r.description}</span>, className: "max-w-72" },
-              { header: "Jumlah (Rp)", cell: (r) => (r.amount ? formatNumber(r.amount) : ""), className: "text-right tabular-nums" },
-              { header: "Akun lawan sekarang", cell: (r) => <span className="whitespace-normal">{label(r.from)}</span> },
-              { header: "Akun lawan baru", cell: (r) => <span className="whitespace-normal">{label(r.to)}</span> },
+              { header: t("Baris"), cell: (r) => r.row, className: "tabular-nums" },
+              { header: t("Nomor"), cell: (r) => r.number || "—" },
+              { header: t("Keterangan"), cell: (r) => <span className="whitespace-normal">{r.description}</span>, className: "max-w-72" },
+              { header: t("Jumlah (Rp)"), cell: (r) => (r.amount ? formatNumber(r.amount) : ""), className: "text-right tabular-nums" },
+              { header: t("Akun lawan sekarang"), cell: (r) => <span className="whitespace-normal">{label(r.from)}</span> },
+              { header: t("Akun lawan baru"), cell: (r) => <span className="whitespace-normal">{label(r.to)}</span> },
               {
-                header: "Status",
+                header: t("Status"),
                 cell: (r) =>
                   r.error ? (
                     <span className="text-xs whitespace-normal text-destructive">{r.error}</span>
                   ) : r.status === "change" ? (
-                    <Badge variant="success">Diisi</Badge>
+                    <Badge variant="success">{t("Diisi")}</Badge>
                   ) : (
-                    <Badge variant="outline">Sudah sama</Badge>
+                    <Badge variant="outline">{t("Sudah sama")}</Badge>
                   ),
                 className: "max-w-64",
               },
@@ -158,15 +160,15 @@ export function ContraImport({
             data={all.map((r) => ({ ...r, id: String(r.row) }))}
             loading={false}
             error={null}
-            empty="Tidak ada baris."
+            empty={t("Tidak ada baris.")}
             rowClassName={(r) => (r.error || r.status === "same" ? "text-muted-foreground" : undefined)}
           />
           <p className="text-sm">
-            {ready.length} baris diisi · {same} sudah sama
-            {failed > 0 && <> · {failed} bermasalah (tidak disimpan)</>}
+            {t("{n} baris diisi", { n: ready.length })} · {t("{n} sudah sama", { n: same })}
+            {failed > 0 && <> · {t("{n} bermasalah (tidak disimpan)", { n: failed })}</>}
           </p>
           <Button className="w-fit" onClick={save} disabled={saving || !ready.length}>
-            {saving ? "Menyimpan…" : `Simpan akun lawan ${ready.length} baris`}
+            {saving ? t("Menyimpan…") : t("Simpan akun lawan {n} baris", { n: ready.length })}
           </Button>
         </>
       )}

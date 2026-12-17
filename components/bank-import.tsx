@@ -13,6 +13,7 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useCollection } from "@/hooks/use-collection"
 import { ACCOUNTS, type Account } from "@/lib/accounts"
+import { t } from "@/lib/i18n"
 import { round2, saveBankRows, type Bank, type BankTransaction, type NewBankRow } from "@/lib/bank-book"
 import {
   TEMPLATE_COLUMNS,
@@ -72,8 +73,8 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
     const found = all?.find((s) => s.name === name)
     if (!found) return
     const result = buildBook(found.cells, book, accounts.data, bank.accountCode ?? "")
-    if (!result) return setError(`Sheet "${name}" bukan format buku bank (perlu header Date, Debet dan Credit).`)
-    if (!result.vouchers.length && !result.opening) return setError(`Tidak ada baris mutasi di sheet "${name}".`)
+    if (!result) return setError(t("Sheet \"{name}\" bukan format buku bank (perlu header Date, Debet dan Credit).", { name }))
+    if (!result.vouchers.length && !result.opening) return setError(t("Tidak ada baris mutasi di sheet \"{name}\".", { name }))
     setParsed(result)
     setPicked(new Set(result.vouchers.filter((v) => !v.error && !v.duplicate).map((v) => v.key)))
     // Offer the Beginning Balance while the book has nothing up to that date.
@@ -118,12 +119,12 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
         saved += await saveBankRows(bank.id, groups.slice(i, j))
         i = j
       }
-      toast.success(`${saved} baris dari sheet ${sheet} disimpan ke buku bank ${bank.name}.`)
+      toast.success(t("{n} baris dari sheet {sheet} disimpan ke buku bank {bank}.", { n: saved, sheet, bank: bank.name }))
       onDone()
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
-      if (saved) toast.success(`${saved} baris sudah tersimpan sebelum gagal.`)
-      setError(saved ? `${message} ${saved} baris pertama sudah tersimpan; import lagi untuk sisanya (yang sudah ada akan ditandai).` : message)
+      if (saved) toast.success(t("{n} baris sudah tersimpan sebelum gagal.", { n: saved }))
+      setError(saved ? `${message} ${t("{n} baris pertama sudah tersimpan; import lagi untuk sisanya (yang sudah ada akan ditandai).", { n: saved })}` : message)
     }
     setSaving(false)
   }
@@ -141,11 +142,11 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <DialogHeader>
-        <DialogTitle>Import buku bank {bank.name}</DialogTitle>
+        <DialogTitle>{t("Import buku bank {bank}", { bank: bank.name })}</DialogTitle>
         <DialogDescription>
-          Format BANK BOOK seperti file asli: satu sheet = satu rekening. Kalau file punya banyak sheet, pilih sheet-nya dulu. Baris Beginning Balance
-          menjadi saldo awal (opsional), baris Sub Total dilewati, dan baris berurutan dengan Voucher/GL No. yang sama menjadi satu voucher dengan
-          nomor itu. Kolom Contra Account (bila ada) langsung menjadi akun lawan, jadi voucher siap dijurnal di Jurnal buku bank.
+          {t(
+            "Format BANK BOOK seperti file asli: satu sheet = satu rekening. Kalau file punya banyak sheet, pilih sheet-nya dulu. Baris Beginning Balance menjadi saldo awal (opsional), baris Sub Total dilewati, dan baris berurutan dengan Voucher/GL No. yang sama menjadi satu voucher dengan nomor itu. Kolom Contra Account (bila ada) langsung menjadi akun lawan, jadi voucher siap dijurnal di Jurnal buku bank."
+          )}
         </DialogDescription>
       </DialogHeader>
 
@@ -154,11 +155,11 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" onClick={() => downloadTemplate(bank).catch((err) => toast.error(err.message))}>
           <DownloadIcon />
-          Unduh template
+          {t("Unduh template")}
         </Button>
         <Button type="button" onClick={() => input.current?.click()} disabled={saving || accounts.loading}>
           <UploadIcon />
-          {accounts.loading ? "Memuat akun…" : "Unggah file"}
+          {accounts.loading ? t("Memuat akun…") : t("Unggah file")}
         </Button>
         {file && <span className="truncate text-sm text-muted-foreground">{file}</span>}
         <input
@@ -175,19 +176,19 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
 
       {sheets && sheets.length > 1 && (
         <Field className="w-full sm:w-96">
-          <FieldLabel htmlFor="sheet">Pilih sheet yang diimport ({sheets.length} sheet di file ini)</FieldLabel>
+          <FieldLabel htmlFor="sheet">{t("Pilih sheet yang diimport ({n} sheet di file ini)", { n: sheets.length })}</FieldLabel>
           <SimpleSelect
             id="sheet"
             value={sheet}
             onChange={(name) => choose(name)}
             required
-            placeholder="Pilih sheet"
+            placeholder={t("Pilih sheet")}
             options={sheets.map((s) => ({
               value: s.name,
               label: !isBankBook(s)
-                ? `${s.name} · bukan format buku bank`
+                ? `${s.name} · ${t("bukan format buku bank")}`
                 : sheetMentions(s, bank.accountNo)
-                  ? `${s.name} · cocok dengan rekening ${bank.accountNo}`
+                  ? `${s.name} · ${t("cocok dengan rekening {accountNo}", { accountNo: bank.accountNo })}`
                   : s.name,
             }))}
           />
@@ -199,25 +200,25 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
           {opening && (
             <div className="flex flex-col gap-2 text-sm">
               <p className={bookBefore !== opening.balance && !withOpening ? "text-destructive" : "text-muted-foreground"}>
-                Beginning Balance di sheet (baris {opening.row}
-                {opening.date && `, ${formatDay(opening.date)}`}): <strong>{formatNumber(opening.balance)}</strong> · saldo buku bank sebelum tanggal itu:{" "}
+                {t("Beginning Balance di sheet (baris {row}", { row: opening.row })}
+                {opening.date && `, ${formatDay(opening.date)}`}): <strong>{formatNumber(opening.balance)}</strong> · {t("saldo buku bank sebelum tanggal itu:")}{" "}
                 <strong>{formatNumber(bookBefore ?? 0)}</strong>
               </p>
               {!!opening.date && opening.balance !== 0 && (
                 <Field orientation="horizontal" className="w-auto">
                   <Checkbox id="opening" checked={withOpening} onCheckedChange={setWithOpening} />
-                  <FieldLabel htmlFor="opening">Catat Beginning Balance sebagai saldo awal ({formatNumber(opening.balance)})</FieldLabel>
+                  <FieldLabel htmlFor="opening">{t("Catat Beginning Balance sebagai saldo awal ({amount})", { amount: formatNumber(opening.balance) })}</FieldLabel>
                 </Field>
               )}
             </div>
           )}
           {parsed.skipped.length > 0 && (
             <details className="text-sm text-muted-foreground">
-              <summary>{parsed.skipped.length} baris dilewati karena Debet dan Credit kosong</summary>
+              <summary>{t("{n} baris dilewati karena Debet dan Credit kosong", { n: parsed.skipped.length })}</summary>
               <ul className="mt-1 list-inside list-disc">
                 {parsed.skipped.map((s) => (
                   <li key={s.row}>
-                    Baris {s.row}: {s.reason}
+                    {t("Baris {row}:", { row: s.row })} {s.reason}
                   </li>
                 ))}
               </ul>
@@ -233,15 +234,15 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
                       checked={picked.has(r.key)}
                       disabled={!!byKey.get(r.key)?.error}
                       onCheckedChange={(on) => toggle(r.key, on)}
-                      aria-label={`Voucher ${r.voucher || r.row}`}
+                      aria-label={t("Voucher {number}", { number: r.voucher || r.row })}
                     />
                   ),
               },
-              { header: "Baris", cell: (r) => r.row, className: "tabular-nums" },
-              { header: "Voucher", cell: (r) => (r.first ? r.voucher || "—" : ""), className: "whitespace-nowrap" },
-              { header: "Tanggal", cell: (r) => (r.date ? formatDay(r.date) : "—") },
+              { header: t("Baris"), cell: (r) => r.row, className: "tabular-nums" },
+              { header: t("Voucher"), cell: (r) => (r.first ? r.voucher || "—" : ""), className: "whitespace-nowrap" },
+              { header: t("Tanggal"), cell: (r) => (r.date ? formatDay(r.date) : "—") },
               {
-                header: "Keterangan",
+                header: t("Keterangan"),
                 cell: (r) => (
                   <span className="whitespace-normal">
                     {r.name && <span className="font-medium">{r.name} · </span>}
@@ -252,7 +253,7 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
                 ),
               },
               {
-                header: "Akun lawan",
+                header: t("Akun lawan"),
                 cell: (r) =>
                   r.contra ? (
                     <span className="whitespace-normal">
@@ -264,10 +265,10 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
                   ),
                 className: "hidden md:table-cell",
               },
-              { header: "Debet", cell: (r) => (r.amount > 0 ? formatNumber(r.amount) : ""), className: "text-right tabular-nums text-success" },
-              { header: "Credit", cell: (r) => (r.amount < 0 ? formatNumber(-r.amount) : ""), className: "text-right tabular-nums" },
+              { header: t("Debet"), cell: (r) => (r.amount > 0 ? formatNumber(r.amount) : ""), className: "text-right tabular-nums text-success" },
+              { header: t("Credit"), cell: (r) => (r.amount < 0 ? formatNumber(-r.amount) : ""), className: "text-right tabular-nums" },
               {
-                header: "Status",
+                header: t("Status"),
                 cell: (r) => {
                   const v = byKey.get(r.key)!
                   const problem = r.error ?? (r.first ? v.error : undefined)
@@ -278,10 +279,10 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
                         <span className="text-destructive">{problem}</span>
                       ) : r.first && v.duplicate ? (
                         <Badge variant="warning" title={v.duplicate}>
-                          Mungkin sudah ada
+                          {t("Mungkin sudah ada")}
                         </Badge>
                       ) : (
-                        r.first && <Badge variant="success">Siap</Badge>
+                        r.first && <Badge variant="success">{t("Siap")}</Badge>
                       )}
                       {notes.map((n) => (
                         <span key={n} className="text-warning">
@@ -297,21 +298,21 @@ export function BankImport({ bank, book, onDone }: { bank: Bank; book: BankTrans
             data={rows}
             loading={false}
             error={null}
-            empty="Tidak ada baris mutasi."
+            empty={t("Tidak ada baris mutasi.")}
             rowClassName={(r) => (picked.has(r.key) ? undefined : "text-muted-foreground")}
           />
           <p className="text-sm">
-            {ready.length} dari {vouchers.length} voucher akan disimpan · masuk <strong>{formatNumber(sum(1))}</strong> · keluar{" "}
+            {t("{n} dari {total} voucher akan disimpan", { n: ready.length, total: vouchers.length })} · {t("bank::masuk")} <strong>{formatNumber(sum(1))}</strong> · {t("bank::keluar")}{" "}
             <strong>{formatNumber(sum(-1))}</strong>
             {withOpening && opening && (
               <>
                 {" "}
-                · saldo awal <strong>{formatNumber(opening.balance)}</strong>
+                · {t("saldo awal")} <strong>{formatNumber(opening.balance)}</strong>
               </>
             )}
           </p>
           <Button className="w-fit" onClick={save} disabled={saving || (!ready.length && !withOpening)}>
-            {saving ? "Menyimpan…" : `Simpan ${ready.length} voucher ke buku bank`}
+            {saving ? t("Menyimpan…") : t("Simpan {n} voucher ke buku bank", { n: ready.length })}
           </Button>
         </>
       )}
@@ -363,8 +364,9 @@ function TemplatePreview({ bank }: { bank: Bank }) {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Header hitam wajib diisi (Date, Descriptions, Debet/Credit). Kolom A, B dan K tidak dibaca. Baris 5 = Beginning Balance, baris 6 = contoh
-        transaksi. Kolom dicari dari nama header, jadi urutan kolom yang sedikit berbeda tetap terbaca.
+        {t(
+          "Header hitam wajib diisi (Date, Descriptions, Debet/Credit). Kolom A, B dan K tidak dibaca. Baris 5 = Beginning Balance, baris 6 = contoh transaksi. Kolom dicari dari nama header, jadi urutan kolom yang sedikit berbeda tetap terbaca."
+        )}
       </p>
     </div>
   )

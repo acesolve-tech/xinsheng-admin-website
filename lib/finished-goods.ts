@@ -1,3 +1,4 @@
+import { t } from "@/lib/i18n"
 import { transaction } from "@/lib/db"
 import { nextNumber, savedBy, type SavedBy, type Shift } from "@/lib/production"
 
@@ -74,18 +75,18 @@ export type PackingInput = { date: string; shift: Shift | ""; product: string; r
 
 /** Packing: finished rolls of one product into stock. Returns the PCK number. */
 export function savePacking(f: PackingInput) {
-  if (!f.shift) throw new Error("Pilih shift.")
-  if (!f.product) throw new Error("Pilih produk.")
-  if (!f.rolls || f.rolls <= 0 || !Number.isInteger(f.rolls)) throw new Error("Jumlah roll harus bilangan bulat lebih dari 0.")
-  if (f.packingGw != null && f.packingGw <= 0) throw new Error("GW packing harus lebih dari 0, atau dikosongkan.")
+  if (!f.shift) throw new Error(t("Pilih shift."))
+  if (!f.product) throw new Error(t("Pilih produk."))
+  if (!f.rolls || f.rolls <= 0 || !Number.isInteger(f.rolls)) throw new Error(t("Jumlah roll harus bilangan bulat lebih dari 0."))
+  if (f.packingGw != null && f.packingGw <= 0) throw new Error(t("GW packing harus lebih dari 0, atau dikosongkan."))
   const shift = f.shift
   const rolls = f.rolls
   return transaction(async (w) => {
     const p = await w.get<Product>(PRODUCTS, f.product)
-    if (!p) throw new Error("Produk tidak ditemukan.")
-    if (p.active === false) throw new Error(`Produk ${p.code} tidak aktif.`)
+    if (!p) throw new Error(t("Produk tidak ditemukan."))
+    if (p.active === false) throw new Error(t("Produk {code} tidak aktif.", { code: p.code }))
     const weights = packingWeights(p, rolls, f.packingGw)
-    if (!weights) throw new Error(`Isi dulu gross kg produk ${p.code} di tab Produk.`)
+    if (!weights) throw new Error(t("Isi dulu gross kg produk {code} di tab Produk.", { code: p.code }))
     const after = (p.fgRolls ?? 0) + rolls
     const id = w.newId(FINISHED_MOVEMENTS)
     const number = await nextNumber(w, "PCK", f.date)
@@ -114,15 +115,15 @@ export function savePacking(f: PackingInput) {
 
 /** Cancels a Packing entry with an opposite movement (rolls out); refused when the rolls are no longer in stock. */
 export function cancelPacking(id: string, reason: string) {
-  if (!reason.trim()) throw new Error("Alasan wajib diisi.")
+  if (!reason.trim()) throw new Error(t("Alasan wajib diisi."))
   return transaction(async (w) => {
     const m = await w.get<FinishedMovement>(FINISHED_MOVEMENTS, id)
-    if (!m || m.kind !== "packing") throw new Error("Data packing tidak ditemukan.")
-    if (m.cancelled) throw new Error(`${m.number} sudah dibatalkan.`)
+    if (!m || m.kind !== "packing") throw new Error(t("Data packing tidak ditemukan."))
+    if (m.cancelled) throw new Error(t("{number} sudah dibatalkan.", { number: m.number }))
     const p = await w.get<Product>(PRODUCTS, m.product)
-    if (!p) throw new Error("Produk tidak ditemukan.")
+    if (!p) throw new Error(t("Produk tidak ditemukan."))
     const after = (p.fgRolls ?? 0) - m.rolls
-    if (after < 0) throw new Error(`Stok ${p.code} tinggal ${p.fgRolls ?? 0} roll; tidak bisa membatalkan ${m.rolls} roll.`)
+    if (after < 0) throw new Error(t("Stok {code} tinggal {stock} roll; tidak bisa membatalkan {rolls} roll.", { code: p.code, stock: p.fgRolls ?? 0, rolls: m.rolls }))
     const cancelId = w.newId(FINISHED_MOVEMENTS)
     const cancel: Omit<FinishedMovement, "id"> = {
       number: m.number,
@@ -152,14 +153,14 @@ export type ProductInput = Pick<Product, "code" | "type" | "size" | "colour" | "
 
 export function saveProduct(input: ProductInput, isNew: boolean) {
   const code = input.code.trim().toUpperCase()
-  if (!PRODUCT_CODE.test(code)) throw new Error("Kode hanya boleh huruf, angka, titik, garis bawah dan strip.")
-  if (!(input.grossKg && input.grossKg > 0)) throw new Error("Gross kg harus lebih dari 0.")
-  if (input.tubeKg != null && (input.tubeKg < 0 || input.tubeKg >= input.grossKg)) throw new Error("Kg paper tube harus di antara 0 dan gross kg.")
+  if (!PRODUCT_CODE.test(code)) throw new Error(t("Kode hanya boleh huruf, angka, titik, garis bawah dan strip."))
+  if (!(input.grossKg && input.grossKg > 0)) throw new Error(t("Gross kg harus lebih dari 0."))
+  if (input.tubeKg != null && (input.tubeKg < 0 || input.tubeKg >= input.grossKg)) throw new Error(t("Kg paper tube harus di antara 0 dan gross kg."))
   const data = { code, type: input.type.trim(), size: input.size.trim(), colour: input.colour.trim(), grossKg: input.grossKg, tubeKg: input.tubeKg ?? 0, active: input.active }
   return transaction(async (w) => {
     const current = await w.get(PRODUCTS, code)
-    if (isNew && current) throw new Error(`Produk ${code} sudah ada.`)
-    if (!isNew && !current) throw new Error(`Produk ${code} tidak ditemukan.`)
+    if (isNew && current) throw new Error(t("Produk {code} sudah ada.", { code }))
+    if (!isNew && !current) throw new Error(t("Produk {code} tidak ditemukan.", { code }))
     await (isNew ? w.set(PRODUCTS, code, { ...data, fgRolls: 0, fgGw: 0, fgNw: 0 }) : w.update(PRODUCTS, code, data))
   })
 }

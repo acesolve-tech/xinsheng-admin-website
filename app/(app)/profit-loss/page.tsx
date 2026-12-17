@@ -13,13 +13,15 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { useCollection } from "@/hooks/use-collection"
 import { useLedger } from "@/hooks/use-ledger"
-import { lastDay, nextMonth } from "@/lib/ledger"
+import { exportDay, lastDay, nextMonth } from "@/lib/ledger"
 import { REPORT_LINES, type ReportLine } from "@/lib/report-lines"
-import { labaRugi } from "@/lib/statements"
+import { labaRugi, shownLabel } from "@/lib/statements"
 import { withBusy } from "@/lib/busy"
+import { t } from "@/lib/i18n"
 import { downloadLabaRugiPdf } from "@/lib/pdf-report"
 import { cn, downloadCsv, formatDay, formatReport as money, today } from "@/lib/utils"
 
+// Indonesian month abbreviations: the export column headers, and the keys translated for the screen.
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"]
 
 /**
@@ -39,9 +41,13 @@ export default function ProfitLossPage() {
     { from: `${month}-01`, to: end },
     { from: `${y}-01-01`, to: end },
   ])
-  const periods = [`${MONTHS[Number(m) - 1]} ${y}`, `Jan–${MONTHS[Number(m) - 1]} ${y}`]
+  const mon = MONTHS[Number(m) - 1]
+  // Exports stay Indonesian (`periods`, `range`); the screen shows `shownPeriods` / `shownRange`.
+  const periods = [`${mon} ${y}`, `Jan–${mon} ${y}`]
+  const shownPeriods = [t("{month} {year}", { month: t(mon), year: y }), t("Jan–{month} {year}", { month: t(mon), year: y })]
   const cogsPosted = ledger.journals.some((j) => j.id === `HPP-${month}`)
-  const range = `${formatDay(`${y}-01-01`)} s/d ${formatDay(lastDay(month))}`
+  const range = `${exportDay(`${y}-01-01`)} s/d ${exportDay(lastDay(month))}`
+  const shownRange = t("{from} s/d {to}", { from: formatDay(`${y}-01-01`), to: formatDay(lastDay(month)) })
 
   const exportCsv = () => {
     const rows: (string | number)[][] = [["LAPORAN LABA RUGI"], [`PERIODE ${range.toUpperCase()}`]]
@@ -52,11 +58,11 @@ export default function ProfitLossPage() {
       else rows.push([(i.kind === "item" ? "    " : "") + (i.kind === "item" ? i.label : i.label.toUpperCase()), ...i.values.map(Math.round)])
     }
     downloadCsv(`laba-rugi-${month}${filter.slug}.csv`, rows)
-    toast.success(`Laba rugi ${periods[0]} diekspor ke CSV`)
+    toast.success(t("Laba rugi {period} diekspor ke CSV", { period: shownPeriods[0] }))
   }
 
   const exportPdf = () =>
-    withBusy("Membuat PDF…", () =>
+    withBusy(t("Membuat PDF…"), () =>
       downloadLabaRugiPdf(
         `laba-rugi-${month}${filter.slug}.pdf`,
         { title: "LAPORAN LABA RUGI", period: `PERIODE ${range.toUpperCase()}`, source: filter.filtered ? filter.labels.join(" + ") : undefined },
@@ -64,48 +70,48 @@ export default function ProfitLossPage() {
         lr.items
       )
     )
-      .then(() => toast.success(`Laba rugi ${periods[0]} diekspor ke PDF`))
+      .then(() => toast.success(t("Laba rugi {period} diekspor ke PDF", { period: shownPeriods[0] })))
       .catch((err) => toast.error(err instanceof Error ? err.message : String(err)))
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <MonthPicker month={month} onChange={setMonth} />
-        <span className="text-sm text-muted-foreground">Periode {range}</span>
+        <span className="text-sm text-muted-foreground">{t("Periode {range}", { range: shownRange })}</span>
         <Button variant="outline" className="w-full sm:ml-auto sm:w-auto" onClick={exportPdf} disabled={ledger.loading}>
           <FileTextIcon />
-          Ekspor PDF
+          {t("Ekspor PDF")}
         </Button>
         <Button variant="outline" className="w-full sm:w-auto" onClick={exportCsv} disabled={ledger.loading}>
           <DownloadIcon />
-          Ekspor CSV
+          {t("Ekspor CSV")}
         </Button>
       </div>
       <JournalFilterField filter={filter} report="Laba rugi">
         <Field orientation="horizontal" className="w-auto">
           <Checkbox id="details" checked={details} onCheckedChange={setDetails} />
-          <FieldLabel htmlFor="details">Tampilkan rincian akun</FieldLabel>
+          <FieldLabel htmlFor="details">{t("Tampilkan rincian akun")}</FieldLabel>
         </Field>
       </JournalFilterField>
       {!ledger.loading && !cogsPosted && filter.includes("cogs") && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          HPP {month} belum diposting, jadi pemakaian bahan baku belum masuk ke laba rugi. Posting di HPP bulanan.
+          {t("HPP {month} belum diposting, jadi pemakaian bahan baku belum masuk ke laba rugi. Posting di HPP bulanan.", { month })}
         </p>
       )}
       {lr.missing > 0 && (
         <p className="rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
-          {lr.missing} akun belum punya baris laporan dan tampil sendiri (mungkin di bagian yang salah). Atur di Daftar akun → Baris laporan.
+          {t("{n} akun belum punya baris laporan dan tampil sendiri (mungkin di bagian yang salah). Atur di Daftar akun → Baris laporan.", { n: lr.missing })}
         </p>
       )}
       {ledger.loading ? (
-        <p className="text-sm text-muted-foreground">Memuat…</p>
+        <p className="text-sm text-muted-foreground">{t("Memuat…")}</p>
       ) : (
         <div className="overflow-x-auto rounded-xl border">
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b text-left text-muted-foreground">
-                <th className="px-4 py-2.5 font-medium text-foreground">Laporan laba rugi</th>
-                {periods.map((p) => (
+                <th className="px-4 py-2.5 font-medium text-foreground">{t("Laporan laba rugi")}</th>
+                {shownPeriods.map((p) => (
                   <th key={p} className="px-4 py-2.5 text-right font-medium whitespace-nowrap">
                     {p}
                   </th>
@@ -117,7 +123,7 @@ export default function ProfitLossPage() {
                 i.kind === "heading" ? (
                   <tr key={i.key} className="border-b">
                     <td colSpan={periods.length + 1} className="px-4 pt-4 pb-1 text-xs font-semibold tracking-wide text-brand uppercase">
-                      {i.label}
+                      {shownLabel(i)}
                     </td>
                   </tr>
                 ) : (
@@ -139,12 +145,12 @@ export default function ProfitLossPage() {
                         )}
                         {i.accounts.length === 1 ? (
                           <Link href={`/ledger?account=${i.accounts[0]}`} className="hover:underline">
-                            {i.label}
+                            {shownLabel(i)}
                           </Link>
                         ) : (
-                          i.label
+                          shownLabel(i)
                         )}
-                        {i.missing && <Badge variant="warning">Tanpa baris laporan</Badge>}
+                        {i.missing && <Badge variant="warning">{t("Tanpa baris laporan")}</Badge>}
                       </div>
                       {details && i.kind === "item" && i.accounts.length > 0 && (
                         <div className="flex flex-wrap gap-x-3 text-xs text-muted-foreground">
