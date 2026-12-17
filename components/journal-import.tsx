@@ -1,7 +1,7 @@
 "use client"
 
 import { Fragment, useRef, useState } from "react"
-import { UploadIcon } from "lucide-react"
+import { DownloadIcon, UploadIcon } from "lucide-react"
 import { toast } from "sonner"
 
 import { SimpleSelect } from "@/components/simple-select"
@@ -13,7 +13,10 @@ import type { Account } from "@/lib/accounts"
 import { withBusy } from "@/lib/busy"
 import { t } from "@/lib/i18n"
 import {
+  JOURNAL_COLUMNS,
+  JOURNAL_EXAMPLE,
   buildJournals,
+  downloadJournalTemplate,
   importedRefs,
   isJournalSheet,
   openingDate,
@@ -23,7 +26,7 @@ import {
   type JournalSheet,
   type ParsedJournals,
 } from "@/lib/journal-import"
-import { formatDay, formatNumber } from "@/lib/utils"
+import { cn, formatDay, formatNumber } from "@/lib/utils"
 
 type Preview = ParsedJournals & { done: Set<string> }
 
@@ -103,7 +106,13 @@ export function JournalImport({ accounts, onDone }: { accounts: Account[]; onDon
         </DialogDescription>
       </DialogHeader>
 
+      {!preview && <TemplatePreview />}
+
       <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" onClick={() => downloadJournalTemplate().catch((err) => toast.error(err.message))}>
+          <DownloadIcon />
+          {t("Unduh template")}
+        </Button>
         <Button type="button" onClick={() => input.current?.click()} disabled={saving}>
           <UploadIcon />
           {t("Unggah file")}
@@ -210,6 +219,53 @@ export function JournalImport({ accounts, onDone }: { accounts: Account[]; onDon
           {saving ? t("Menyimpan…") : t("Simpan {n} jurnal", { n: ready.length })}
         </Button>
       </DialogFooter>
+    </div>
+  )
+}
+
+/** The expected JURNAL sheet: column letters, row numbers, black header = must be filled. */
+function TemplatePreview() {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-max border-collapse text-xs">
+          <thead>
+            <tr className="bg-muted text-muted-foreground">
+              <th className="w-8 border-r border-b" />
+              {JOURNAL_COLUMNS.map((c) => (
+                <th key={c.col} className="border-r border-b px-2 py-0.5 font-normal last:border-r-0">
+                  {c.col}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td className="border-r border-b bg-muted px-2 py-1 text-center text-muted-foreground">1</td>
+              {JOURNAL_COLUMNS.map((c) => (
+                <td key={c.col} className={cn("border-r border-b px-2 py-1 font-semibold whitespace-nowrap last:border-r-0", c.required && "bg-black text-white")}>
+                  {c.label}
+                </td>
+              ))}
+            </tr>
+            {JOURNAL_EXAMPLE.map((r, i) => (
+              <tr key={i}>
+                <td className="border-r border-b bg-muted px-2 py-1 text-center text-muted-foreground">{i + 2}</td>
+                {r.map((value, j) => (
+                  <td key={j} className={cn("border-r border-b px-2 py-1 whitespace-nowrap last:border-r-0", typeof value === "number" && j >= 7 && "text-right tabular-nums")}>
+                    {value == null ? "" : typeof value === "number" && j >= 7 ? formatNumber(value) : String(value)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {t(
+          "Header hitam wajib diisi (Date, Doc. No, Account No, Debet/Credit). Baris dengan Source + Doc. No yang sama = satu jurnal, dan harus seimbang. Account No = nomor 6 digit di Daftar akun. Kolom dicari dari nama header, jadi urutan kolom yang berbeda tetap terbaca."
+        )}
+      </p>
     </div>
   )
 }

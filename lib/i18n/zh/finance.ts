@@ -406,6 +406,8 @@ const zh: Record<string, string> = {
   "Sudah diimport": "已导入",
   "Tidak disimpan": "不保存",
   "Simpan {n} jurnal": "保存 {n} 张凭证",
+  "Header hitam wajib diisi (Date, Doc. No, Account No, Debet/Credit). Baris dengan Source + Doc. No yang sama = satu jurnal, dan harus seimbang. Account No = nomor 6 digit di Daftar akun. Kolom dicari dari nama header, jadi urutan kolom yang berbeda tetap terbaca.":
+    "黑色表头为必填（Date、Doc. No、Account No、Debet/Credit）。Source + Doc. No 相同的行 = 一张凭证，且必须借贷平衡。Account No = 科目表中的 6 位科目编号。按表头名称查找列，因此列顺序不同也能读取。",
 }
 
 export default zh

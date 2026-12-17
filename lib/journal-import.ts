@@ -1,5 +1,6 @@
 import { doc, getDoc } from "firebase/firestore"
 import readXlsxFile from "read-excel-file/browser"
+import writeXlsxFile from "write-excel-file/browser"
 
 import type { Account } from "@/lib/accounts"
 import { round2 } from "@/lib/bank-book"
@@ -46,6 +47,37 @@ export type ParsedJournals = {
 }
 
 const text = (c: Cell | undefined) => (c == null ? "" : c instanceof Date ? c.toISOString() : String(c).trim())
+
+/** The client's JURNAL layout (header row 1). `required` = must be filled; columns are found by header name. */
+export const JOURNAL_COLUMNS = [
+  { col: "A", label: "Source", required: false, width: 14 },
+  { col: "B", label: "Date", required: true, width: 12 },
+  { col: "C", label: "Doc. No", required: true, width: 16 },
+  { col: "D", label: "Customer/Vendor", required: false, width: 24 },
+  { col: "E", label: "Account No", required: true, width: 12 },
+  { col: "F", label: "Descriptions", required: false, width: 36 },
+  { col: "G", label: "描写", required: false, width: 20 },
+  { col: "H", label: "Debet Rp.", required: true, width: 16 },
+  { col: "I", label: "Credit Rp.", required: true, width: 16 },
+] as const
+
+/** One example journal (a purchase invoice): rows with the same Source + Doc. No form one journal. */
+export const JOURNAL_EXAMPLE: (string | number | null)[][] = [
+  ["Pembelian", "05/01/2026", "PI.2601.0001", "PT Contoh Supplier", 610101, "Biaya sparepart mesin", "机器配件费用", 10000000, null],
+  ["Pembelian", "05/01/2026", "PI.2601.0001", "PT Contoh Supplier", 106101, "PPN masukan", "进项税", 1100000, null],
+  ["Pembelian", "05/01/2026", "PI.2601.0001", "PT Contoh Supplier", 201101, "Hutang usaha", "应付账款", null, 11100000],
+]
+
+/** Sheet JURNAL with the header row and the example journal. */
+export async function downloadJournalTemplate() {
+  await writeXlsxFile(
+    [
+      JOURNAL_COLUMNS.map((c) => ({ value: c.label, fontWeight: "bold" as const })),
+      ...JOURNAL_EXAMPLE.map((r) => r.map((value) => (value == null ? null : { value }))),
+    ],
+    { sheet: "JURNAL", columns: JOURNAL_COLUMNS.map((c) => ({ width: c.width })) }
+  ).toFile("template-jurnal-umum.xlsx")
+}
 
 export async function readJournalBook(file: File): Promise<JournalSheet[]> {
   return (await withBusy(t("Membaca file…"), () => readXlsxFile(file))).map((s) => ({ name: s.sheet, cells: s.data as Cell[][] }))
