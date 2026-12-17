@@ -36,6 +36,8 @@ export type Journal = {
   source: JournalSource
   /** Rows whose link effect was applied (e.g. stock moved), so a cancel reverses exactly those. */
   links?: { row: string; link: AccountLink }[]
+  /** Jurnal umum imported from Excel: the document number in the client's file (e.g. AP-0001/IX/2025). */
+  ref?: string
   /** HPP bulanan: the figures it was posted with (`lib/costing.ts`). */
   cogs?: Record<string, number>
 }
@@ -235,17 +237,25 @@ async function checkLines(w: Writer, input: LineInput[], allowStock: boolean) {
   return { lines, total, accounts: [...new Set(lines.map((l) => l.account))] }
 }
 
-/** Jurnal umum: a new JV.YY.MM.NNNN journal. Returns its number. */
-export function saveManualJournal(input: { date: string; description: string; lines: LineInput[] }) {
+/** Document id of a journal imported from Excel: fixed per document number, so it can't come in twice. */
+export const importedJournalId = (ref: string) => `IMP-${ref.trim().toUpperCase().replace(/[^\w.-]+/g, "_")}`
+
+/**
+ * Jurnal umum: a new JV.YY.MM.NNNN journal. Returns its number. `ref` = the document number of a journal
+ * imported from Excel (`lib/journal-import.ts`): saved under `importedJournalId(ref)`, refused if it exists.
+ */
+export function saveManualJournal(input: { date: string; description: string; lines: LineInput[]; ref?: string }) {
   return transaction(async (w) => {
+    const id = input.ref ? importedJournalId(input.ref) : w.newId(JOURNALS)
+    if (input.ref && (await w.get(JOURNALS, id))) throw new Error(t("{ref} sudah pernah diimport.", { ref: input.ref }))
     const checked = await checkLines(w, input.lines, false)
     const [y, m] = input.date.split("-")
     const counter = `JV-${y}-${m}`
     const last = (await w.get<{ last: number }>("counters", counter))?.last ?? 0
     await w.set("counters", counter, { last: last + 1 }, { silent: true })
     const number = `JV.${y.slice(2)}.${m}.${String(last + 1).padStart(4, "0")}`
-    const journal: Omit<Journal, "id"> = { date: input.date, number, description: input.description.trim(), ...checked, source: { kind: "manual" } }
-    await w.set(JOURNALS, w.newId(JOURNALS), journal)
+    const journal: Omit<Journal, "id"> = { date: input.date, number, description: input.description.trim(), ...checked, source: { kind: "manual" }, ...(input.ref && { ref: input.ref.trim() }) }
+    await w.set(JOURNALS, id, journal)
     return number
   })
 }
