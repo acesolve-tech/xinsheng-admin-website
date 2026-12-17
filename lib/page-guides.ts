@@ -52,6 +52,7 @@ export const PAGE_GUIDES: Record<string, PageGuide> = {
     steps: [
       "Pilih bulan untuk melihat jurnalnya; klik Lihat untuk rinciannya.",
       "Untuk transaksi tanpa uang bank (penyusutan, koreksi): klik Jurnal baru.",
+      "Jurnal dari file Excel klien (sheet JURNAL, mis. tagihan pembelian): klik Import jurnal umum, pilih filenya, periksa lalu klik Simpan.",
       "Salah jurnal? Buka jurnalnya lalu klik Batalkan jurnal, kemudian buat lagi.",
     ],
   },
