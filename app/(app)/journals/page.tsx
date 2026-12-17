@@ -1,10 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import { EyeIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { EyeIcon, FileUpIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { toast } from "sonner"
 
 import { DataTable, type Column } from "@/components/data-table"
+import { JournalImport } from "@/components/journal-import"
 import { JournalView } from "@/components/journal-view"
 import { MonthPicker } from "@/components/month-picker"
 import { NumberInput } from "@/components/number-input"
@@ -60,12 +61,13 @@ export default function JournalsPage() {
   const [search, setSearch] = useState("")
   const [viewing, setViewing] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [importing, setImporting] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const q = search.trim().toLowerCase()
   const shown = ledger.journals
     .filter((j) => (!month || j.date.startsWith(month)) && (!source || j.source.kind === source))
-    .filter((j) => !q || [j.number, j.description, ...j.accounts, ...j.lines.map((l) => l.description)].some((v) => v?.toLowerCase().includes(q)))
+    .filter((j) => !q || [j.number, j.ref, j.description, ...j.accounts, ...j.lines.map((l) => l.description)].some((v) => v?.toLowerCase().includes(q)))
     .sort((a, b) => a.date.localeCompare(b.date) || a.number.localeCompare(b.number, undefined, { numeric: true }))
   const total = round2(shown.reduce((s, j) => s + j.total, 0))
 
@@ -85,7 +87,13 @@ export default function JournalsPage() {
 
   const columns: Column<Journal>[] = [
     { header: t("Tanggal"), cell: (j) => formatDay(j.date) },
-    { header: t("Nomor"), cell: (j) => <span className="font-medium whitespace-nowrap">{j.number}</span> },
+    { header: t("Nomor"), cell: (j) => (
+        <div className="whitespace-nowrap">
+          <div className="font-medium">{j.number}</div>
+          {j.ref && <div className="text-xs text-muted-foreground">{j.ref}</div>}
+        </div>
+      ),
+    },
     { header: t("Sumber"), cell: (j) => <Badge variant={j.source.kind === "manual" ? "outline" : "brand"}>{t(SOURCE_LABELS[j.source.kind])}</Badge> },
     {
       header: t("Keterangan"),
@@ -119,7 +127,11 @@ export default function JournalsPage() {
         <span className="text-sm text-muted-foreground">
           {t("{n} jurnal · total {total}", { n: shown.length, total: formatNumber(total) })}
         </span>
-        <Button className="ml-auto" onClick={() => setAdding(true)} disabled={ledger.loading}>
+        <Button className="sm:ml-auto" variant="outline" onClick={() => setImporting(true)} disabled={ledger.loading}>
+          <FileUpIcon />
+          {t("Import jurnal umum")}
+        </Button>
+        <Button onClick={() => setAdding(true)} disabled={ledger.loading}>
           <PlusIcon />
           {t("Jurnal baru")}
         </Button>
@@ -136,6 +148,9 @@ export default function JournalsPage() {
       </Dialog>
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-4xl">{adding && <ManualJournal accounts={ledger.accounts} onDone={() => setAdding(false)} />}</DialogContent>
+      </Dialog>
+      <Dialog open={importing} onOpenChange={(o) => !o && setImporting(false)}>
+        <DialogContent className="sm:max-w-5xl">{importing && <JournalImport accounts={ledger.accounts} onDone={() => setImporting(false)} />}</DialogContent>
       </Dialog>
     </div>
   )

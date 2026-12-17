@@ -106,7 +106,8 @@ const pad = (n: number) => String(n).padStart(2, "0")
 const text = (c: Cell | undefined) => (c == null ? "" : c instanceof Date ? c.toISOString() : String(c).trim())
 const fmt = (n: number) => n.toLocaleString("id-ID", { maximumFractionDigits: 2 })
 
-function dateOf(c: Cell | undefined) {
+/** Excel date, "2026-01-07" or "07/01/2026" (day first) → YYYY-MM-DD; "" when not a date. */
+export function dateOf(c: Cell | undefined) {
   if (c instanceof Date) return `${c.getUTCFullYear()}-${pad(c.getUTCMonth() + 1)}-${pad(c.getUTCDate())}`
   const v = text(c)
   const iso = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)
